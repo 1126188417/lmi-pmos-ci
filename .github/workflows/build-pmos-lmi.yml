@@ -183,13 +183,13 @@ jobs:
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
           if ! $PMB install --no-recommends --add=eudev --password "$USER_PASSWORD"; then
-  $PMB chroot --rootfs -- sh -c '
-    UDEVD=$(command -v udevd || find /usr /sbin /bin /lib -name udevd 2>/dev/null | head -n1 || true)
-    echo "Detected udevd: $UDEVD"
-    [ -n "$UDEVD" ] && [ ! -e /sbin/udevd ] && mkdir -p /sbin && ln -sf "$UDEVD" /sbin/udevd
-  '
-  $PMB install --no-recommends --add=eudev --password "$USER_PASSWORD"
-fi
+            $PMB chroot --rootfs -- sh -c '
+              UDEVD=$(command -v udevd || find /usr /sbin /bin /lib -name udevd 2>/dev/null | head -n1 || true)
+              echo "Detected udevd: $UDEVD"
+              [ -n "$UDEVD" ] && [ ! -e /sbin/udevd ] && mkdir -p /sbin && ln -sf "$UDEVD" /sbin/udevd
+            '
+            $PMB install --no-recommends --add=eudev --password "$USER_PASSWORD"
+          fi
 
           $PMB export
 
