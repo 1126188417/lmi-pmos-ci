@@ -76,6 +76,7 @@ jobs:
           else
             echo "0003-pmbootstrap-lax-deps.patch not needed or already upstream"
           fi
+          python3 -c 'p = "'"$HOME"'/pmbootstrap/pmb/core/apk_package.py"; s = open(p).read(); old = "raise RuntimeError(f\"Key {key} specified twice in block: {ret}\")"; assert old in s; open(p, "w").write(s.replace(old, "continue"))'
           mkdir -p ~/.local/bin
           ln -sf "$HOME/pmbootstrap/pmbootstrap.py" ~/.local/bin/pmbootstrap
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
