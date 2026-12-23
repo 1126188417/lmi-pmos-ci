@@ -61,6 +61,7 @@ jobs:
             ~/.local/var/pmbootstrap/packages
             ~/.local/var/pmbootstrap/cache_ccache_aarch64
             ~/.local/var/pmbootstrap/cache_distfiles
+            ~/.local/var/pmbootstrap/config_abuild
           key: pmb-lmi-v2-${{ steps.keys.outputs.kernel_hash }}
           restore-keys: |
             pmb-lmi-v2-
@@ -141,6 +142,15 @@ jobs:
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
 
+          if [ -d ~/.local/var/pmbootstrap/packages ] && [ ! -d ~/.local/var/pmbootstrap/config_abuild ]; then
+            echo "=== Re-signing cached packages with fresh abuild key ==="
+            mv ~/.local/var/pmbootstrap/packages /tmp/cached_packages
+            $PMB chroot -- true
+            mv /tmp/cached_packages ~/.local/var/pmbootstrap/packages
+            rm -f ~/.local/var/pmbootstrap/packages/edge/*/APKINDEX.tar.gz
+            $PMB chroot -- su pmos -c 'for f in /mnt/pmbootstrap/packages/edge/*/*.apk; do [ -f "$f" ] && abuild-sign "$f"; done'
+            $PMB index
+          fi
           mkdir -p ~/.local/var/pmbootstrap/cache_distfiles
           TARBALL="$HOME/.local/var/pmbootstrap/cache_distfiles/linux-postmarketos-qcom-sm8250-lmi-lmi.tar.gz"
           if [ ! -s "$TARBALL" ]; then
@@ -174,6 +184,7 @@ jobs:
             ~/.local/var/pmbootstrap/packages
             ~/.local/var/pmbootstrap/cache_ccache_aarch64
             ~/.local/var/pmbootstrap/cache_distfiles
+            ~/.local/var/pmbootstrap/config_abuild
           key: pmb-lmi-v2-${{ steps.keys.outputs.kernel_hash }}
 
       - name: Build and export postmarketOS Phosh image
