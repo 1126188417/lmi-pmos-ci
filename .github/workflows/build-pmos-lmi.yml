@@ -1,0 +1,186 @@
+name: Build postmarketOS Phosh (xiaomi-lmi)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: 'full = build kernel + firmware + device + image; fast = reuse cached kernel/firmware pkgs'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - fast
+      user_password:
+        description: 'Default Phosh user PIN/password (numeric recommended for touch lockscreen)'
+        required: true
+        default: '147147'
+        type: string
+      publish_release:
+        description: 'Also publish built images as a GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-lmi-pmos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout CI repository
+        uses: actions/checkout@v4
+
+      - name: Free up runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
+          sudo apt-get clean
+          df -h
+
+      - name: Install host prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 git openssl zstd pigz coreutils
+
+      - name: Compute kernel and firmware cache keys
+        id: keys
+        run: |
+          K_HASH=$(sha256sum packages/linux-postmarketos-qcom-sm8250-lmi/* | sha256sum | cut -c1-16)
+          echo "kernel_hash=$K_HASH" >> "$GITHUB_OUTPUT"
+          echo "Kernel config/patch hash: $K_HASH"
+
+      - name: Restore pmbootstrap package & ccache cache
+        id: pmb-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/var/pmbootstrap/packages
+            ~/.local/var/pmbootstrap/cache_ccache_aarch64
+            ~/.local/var/pmbootstrap/cache_distfiles
+          key: pmb-lmi-v1-${{ steps.keys.outputs.kernel_hash }}
+          restore-keys: |
+            pmb-lmi-v1-
+
+      - name: Install pmbootstrap (3.12.x)
+        run: |
+          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git ~/pmbootstrap
+          cd ~/pmbootstrap
+          if git apply --check "$GITHUB_WORKSPACE/patches/0003-pmbootstrap-lax-deps.patch"; then
+            git apply "$GITHUB_WORKSPACE/patches/0003-pmbootstrap-lax-deps.patch"
+            echo "Applied 0003-pmbootstrap-lax-deps.patch"
+          else
+            echo "0003-pmbootstrap-lax-deps.patch not needed or already upstream"
+          fi
+          mkdir -p ~/.local/bin
+          ln -sf "$HOME/pmbootstrap/pmbootstrap.py" ~/.local/bin/pmbootstrap
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          python3 ~/pmbootstrap/pmbootstrap.py --version
+
+      - name: Clone yuweiyuan8/pmaports and overlay lmi packages
+        run: |
+          git clone --branch nikroks/alioth --single-branch --depth=1 https://github.com/yuweiyuan8/pmaports.git ~/pmaports-lmi
+          cd ~/pmaports-lmi
+          git remote add upstream https://gitlab.postmarketos.org/postmarketOS/pmaports.git || true
+          git update-ref refs/remotes/upstream/main HEAD
+
+          rm -rf device/testing/device-xiaomi-lmi
+          cp -a "$GITHUB_WORKSPACE/packages/device-xiaomi-lmi" device/testing/device-xiaomi-lmi
+
+          rm -rf device/testing/linux-postmarketos-qcom-sm8250-lmi
+          cp -a "$GITHUB_WORKSPACE/packages/linux-postmarketos-qcom-sm8250-lmi" device/testing/linux-postmarketos-qcom-sm8250-lmi
+
+          ls -la device/testing/device-xiaomi-lmi device/testing/linux-postmarketos-qcom-sm8250-lmi
+
+      - name: Write pmbootstrap_v3.cfg
+        run: |
+          mkdir -p ~/.config ~/.local/var/pmbootstrap
+          cat > ~/.config/pmbootstrap_v3.cfg <<EOF
+          [pmbootstrap]
+          aports = $HOME/pmaports-lmi
+          build_default_device_arch = True
+          boot_size = 512
+          ccache_size = 10G
+          device = xiaomi-lmi
+          extra_packages = none
+          hostname = lmi
+          is_default_channel = False
+          jobs = $(nproc)
+          locale = C.UTF-8
+          service_manager = openrc
+          ssh_keys = False
+          sudo_timer = False
+          timezone = Asia/Shanghai
+          ui = phosh
+          user = user
+          work = $HOME/.local/var/pmbootstrap
+
+          [providers]
+
+          [mirrors]
+          EOF
+          cat ~/.config/pmbootstrap_v3.cfg
+
+      - name: Build firmware, kernel, and device packages
+        run: |
+          set -euo pipefail
+          PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
+
+          echo "=== Building firmware-xiaomi-lmi ==="
+          $PMB build --arch aarch64 firmware-xiaomi-lmi
+
+          if [ "${{ inputs.build_mode }}" = "full" ] || ! find ~/.local/var/pmbootstrap/packages -name 'linux-postmarketos-qcom-sm8250-lmi-*.apk' | grep -q .; then
+            echo "=== Building linux-postmarketos-qcom-sm8250-lmi (full/cold) ==="
+            $PMB build --arch aarch64 linux-postmarketos-qcom-sm8250-lmi
+          else
+            echo "=== Fast mode: reusing cached linux-postmarketos-qcom-sm8250-lmi package ==="
+          fi
+
+          echo "=== Building device-xiaomi-lmi ==="
+          $PMB build --arch aarch64 --force device-xiaomi-lmi
+
+      - name: Build and export postmarketOS Phosh image
+        env:
+          USER_PASSWORD: ${{ inputs.user_password }}
+        run: |
+          set -euo pipefail
+          PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
+          $PMB install --no-recommends --password "$USER_PASSWORD"
+          $PMB export
+
+          mkdir -p out
+          cp /tmp/postmarketOS-export/boot.img out/boot-xiaomi-lmi.img
+          BOOT_SIZE=$(stat -c%s out/boot-xiaomi-lmi.img)
+          echo "boot-xiaomi-lmi.img size: $BOOT_SIZE bytes"
+          if [ "$BOOT_SIZE" -ge 134217728 ]; then
+            echo "ERROR: boot.img exceeds 128 MiB limit for xiaomi-lmi!"
+            exit 1
+          fi
+
+          pigz -c /tmp/postmarketOS-export/xiaomi-lmi.img > out/rootfs-xiaomi-lmi.img.gz
+          (cd out && sha256sum boot-xiaomi-lmi.img rootfs-xiaomi-lmi.img.gz > SHA256SUMS.txt)
+          ls -lh out/
+          cat out/SHA256SUMS.txt
+
+      - name: Upload built images as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaomi-lmi-pmos-phosh-${{ github.run_number }}
+          path: |
+            out/boot-xiaomi-lmi.img
+            out/rootfs-xiaomi-lmi.img.gz
+            out/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pmos-lmi-r${{ github.run_number }}
+          name: postmarketOS Phosh xiaomi-lmi (Run #${{ github.run_number }})
+          files: |
+            out/boot-xiaomi-lmi.img
+            out/rootfs-xiaomi-lmi.img.gz
+            out/SHA256SUMS.txt

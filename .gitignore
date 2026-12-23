@@ -1,0 +1,8 @@
+.gh_token
+out/
+*.img
+*.img.gz
+*.img.zst
+*.zip
+__pycache__/
+*.pyc
