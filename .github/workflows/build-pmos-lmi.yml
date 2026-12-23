@@ -57,7 +57,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.local/var/pmbootstrap/packages
+           ~/.local/var/pmbootstrap/version
+           ~/.local/var/pmbootstrap/packages
             ~/.local/var/pmbootstrap/cache_ccache_aarch64
             ~/.local/var/pmbootstrap/cache_distfiles
           key: pmb-lmi-v1-${{ steps.keys.outputs.kernel_hash }}
@@ -98,6 +99,10 @@ jobs:
       - name: Write pmbootstrap_v3.cfg
         run: |
           mkdir -p ~/.config ~/.local/var/pmbootstrap
+          if [ ! -s ~/.local/var/pmbootstrap/version ]; then
+            python3 -c 'import sys; sys.path.insert(0, "'"$HOME"'/pmbootstrap"); from pmb.config import work_version; print(work_version)' > ~/.local/var/pmbootstrap/version
+          fi
+          echo "pmbootstrap work version: $(cat ~/.local/var/pmbootstrap/version)"
           cat > ~/.config/pmbootstrap_v3.cfg <<EOF
           [pmbootstrap]
           aports = $HOME/pmaports-lmi
