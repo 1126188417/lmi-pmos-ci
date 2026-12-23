@@ -64,7 +64,8 @@ jobs:
           key: pmb-lmi-v1-${{ steps.keys.outputs.kernel_hash }}
           restore-keys: |
             pmb-lmi-v1-
-
+          save-always: true
+          
       - name: Install pmbootstrap (3.12.x)
         run: |
           git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git ~/pmbootstrap
@@ -91,7 +92,9 @@ jobs:
           rm -rf temp/abuild
           rm -rf device/testing/device-xiaomi-lmi
           cp -a "$GITHUB_WORKSPACE/packages/device-xiaomi-lmi" device/testing/device-xiaomi-lmi
-
+          mv device/testing/device-xiaomi-lmi/xiaomi,lmi.json device/testing/device-xiaomi-lmi/xiaomi-lmi.json
+          sed -i -e 's/^\txiaomi,lmi\.json$/\txiaomi-lmi.json/' -e 's|"\$srcdir/xiaomi,lmi\.json"|"$srcdir/xiaomi-lmi.json"|' -e 's/  xiaomi,lmi\.json$/  xiaomi-lmi.json/' device/testing/device-xiaomi-lmi/APKBUILD
+          
           rm -rf device/testing/linux-postmarketos-qcom-sm8250-lmi
           cp -a "$GITHUB_WORKSPACE/packages/linux-postmarketos-qcom-sm8250-lmi" device/testing/linux-postmarketos-qcom-sm8250-lmi
 
@@ -151,16 +154,15 @@ jobs:
 
           echo "=== Building firmware-xiaomi-lmi ==="
           $PMB --details-to-stdout build --arch aarch64 --lax firmware-xiaomi-lmi
-
+          echo "=== Building device-xiaomi-lmi ==="
+          $PMB --details-to-stdout build --arch aarch64 --lax --force device-xiaomi-lmi
+          
           if [ "${{ inputs.build_mode }}" = "full" ] || ! find ~/.local/var/pmbootstrap/packages -name 'linux-postmarketos-qcom-sm8250-lmi-*.apk' | grep -q .; then
             echo "=== Building linux-postmarketos-qcom-sm8250-lmi (full/cold) ==="
             $PMB --details-to-stdout build --arch aarch64 --lax linux-postmarketos-qcom-sm8250-lmi
           else
             echo "=== Fast mode: reusing cached linux-postmarketos-qcom-sm8250-lmi package ==="
           fi
-
-          echo "=== Building device-xiaomi-lmi ==="
-          $PMB --details-to-stdout build --arch aarch64 --lax --force device-xiaomi-lmi
 
       - name: Build and export postmarketOS Phosh image
         env:
