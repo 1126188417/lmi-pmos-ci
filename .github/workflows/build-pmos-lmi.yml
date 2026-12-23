@@ -83,8 +83,9 @@ jobs:
         run: |
           git clone --branch nikroks/alioth --single-branch --depth=1 https://github.com/yuweiyuan8/pmaports.git ~/pmaports-lmi
           cd ~/pmaports-lmi
-          git remote add upstream https://gitlab.postmarketos.org/postmarketOS/pmaports.git || true
+          git remote add upstream https://gitlab.nura.eco/nura/pmaports.git || git remote set-url upstream https://gitlab.nura.eco/nura/pmaports.git
           git update-ref refs/remotes/upstream/main HEAD
+          git update-ref refs/remotes/upstream/master HEAD
 
           rm -rf device/testing/device-xiaomi-lmi
           cp -a "$GITHUB_WORKSPACE/packages/device-xiaomi-lmi" device/testing/device-xiaomi-lmi
@@ -184,3 +185,8 @@ jobs:
             out/boot-xiaomi-lmi.img
             out/rootfs-xiaomi-lmi.img.gz
             out/SHA256SUMS.txt
+
+      - name: Dump pmbootstrap log on failure
+        if: failure()
+        run: |
+          tail -n 120 ~/.local/var/pmbootstrap/log.txt || true
