@@ -135,17 +135,17 @@ jobs:
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
 
           echo "=== Building firmware-xiaomi-lmi ==="
-          $PMB build --arch aarch64 firmware-xiaomi-lmi
+          $PMB --details-to-stdout build --arch aarch64 --lax firmware-xiaomi-lmi
 
           if [ "${{ inputs.build_mode }}" = "full" ] || ! find ~/.local/var/pmbootstrap/packages -name 'linux-postmarketos-qcom-sm8250-lmi-*.apk' | grep -q .; then
             echo "=== Building linux-postmarketos-qcom-sm8250-lmi (full/cold) ==="
-            $PMB build --arch aarch64 linux-postmarketos-qcom-sm8250-lmi
+            $PMB --details-to-stdout build --arch aarch64 --lax linux-postmarketos-qcom-sm8250-lmi
           else
             echo "=== Fast mode: reusing cached linux-postmarketos-qcom-sm8250-lmi package ==="
           fi
 
           echo "=== Building device-xiaomi-lmi ==="
-          $PMB build --arch aarch64 --force device-xiaomi-lmi
+          $PMB --details-to-stdout build --arch aarch64 --lax --force device-xiaomi-lmi
 
       - name: Build and export postmarketOS Phosh image
         env:
