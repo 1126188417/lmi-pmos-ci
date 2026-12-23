@@ -140,15 +140,13 @@ jobs:
           mkdir -p ~/.local/var/pmbootstrap/cache_distfiles
           TARBALL="$HOME/.local/var/pmbootstrap/cache_distfiles/linux-postmarketos-qcom-sm8250-lmi-lmi.tar.gz"
           if [ ! -s "$TARBALL" ]; then
-            echo "=== Pre-fetching kernel tarball into cache_distfiles ==="
-            curl -fSL --retry 5 --retry-delay 15 --retry-all-errors \
-              -H "Authorization: Bearer $GITHUB_TOKEN" \
-              -o "$TARBALL" \
-              "https://github.com/yuweiyuan8/linux/archive/v6.19/linux-lmi.tar.gz" \
-            || curl -fSL --retry 5 --retry-delay 15 --retry-all-errors \
-              -o "$TARBALL" \
-              "https://github.com/yuweiyuan8/linux/archive/v6.19/linux-lmi.tar.gz"
+            echo "=== Cloning kernel via git and creating distfile tarball ==="
+                      git clone --single-branch --branch v6.19 --depth 1 https://github.com/yuweiyuan8/linux.git /tmp/linux-src
+                      git -C /tmp/linux-src archive --format=tar.gz --prefix=Linux-redmi-k30pro-6.19-6.19/ HEAD -o "$TARBALL"
+          rm -rf /tmp/linux-src
           fi
+          NEW_SHA=$(sha512sum "$TARBALL" | awk '{print $1}')
+          sed -i -E "s|^[0-9a-f]{128}  linux-postmarketos-qcom-sm8250-lmi-lmi\.tar\.gz$|${NEW_SHA}  linux-postmarketos-qcom-sm8250-lmi-lmi.tar.gz|" ~/pmaports-lmi/device/testing/linux-postmarketos-qcom-sm8250-lmi/APKBUILD
           ls -lh "$TARBALL"
 
           echo "=== Building firmware-xiaomi-lmi ==="
