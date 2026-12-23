@@ -88,6 +88,7 @@ jobs:
           git update-ref refs/remotes/upstream/main HEAD
           git update-ref refs/remotes/upstream/master HEAD
 
+          rm -rf temp/abuild
           rm -rf device/testing/device-xiaomi-lmi
           cp -a "$GITHUB_WORKSPACE/packages/device-xiaomi-lmi" device/testing/device-xiaomi-lmi
 
