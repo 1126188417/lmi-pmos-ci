@@ -131,9 +131,25 @@ jobs:
           cat ~/.config/pmbootstrap_v3.cfg
 
       - name: Build firmware, kernel, and device packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
+
+          mkdir -p ~/.local/var/pmbootstrap/cache_distfiles
+          TARBALL="$HOME/.local/var/pmbootstrap/cache_distfiles/linux-postmarketos-qcom-sm8250-lmi-lmi.tar.gz"
+          if [ ! -s "$TARBALL" ]; then
+            echo "=== Pre-fetching kernel tarball into cache_distfiles ==="
+            curl -fSL --retry 5 --retry-delay 15 --retry-all-errors \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -o "$TARBALL" \
+              "https://github.com/yuweiyuan8/linux/archive/v6.19/linux-lmi.tar.gz" \
+            || curl -fSL --retry 5 --retry-delay 15 --retry-all-errors \
+              -o "$TARBALL" \
+              "https://github.com/yuweiyuan8/linux/archive/v6.19/linux-lmi.tar.gz"
+          fi
+          ls -lh "$TARBALL"
 
           echo "=== Building firmware-xiaomi-lmi ==="
           $PMB --details-to-stdout build --arch aarch64 --lax firmware-xiaomi-lmi
