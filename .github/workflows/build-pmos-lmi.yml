@@ -54,18 +54,18 @@ jobs:
 
       - name: Restore pmbootstrap package & ccache cache
         id: pmb-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
-           ~/.local/var/pmbootstrap/version
-           ~/.local/var/pmbootstrap/packages
+            ~/.local/var/pmbootstrap/version
+            ~/.local/var/pmbootstrap/packages
             ~/.local/var/pmbootstrap/cache_ccache_aarch64
             ~/.local/var/pmbootstrap/cache_distfiles
-          key: pmb-lmi-v1-${{ steps.keys.outputs.kernel_hash }}
+          key: pmb-lmi-v2-${{ steps.keys.outputs.kernel_hash }}
           restore-keys: |
+            pmb-lmi-v2-
             pmb-lmi-v1-
-          save-always: true
-          
+
       - name: Install pmbootstrap (3.12.x)
         run: |
           git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git ~/pmbootstrap
@@ -164,13 +164,24 @@ jobs:
             echo "=== Fast mode: reusing cached linux-postmarketos-qcom-sm8250-lmi package ==="
           fi
 
+      - name: Save pmbootstrap package & ccache cache
+        if: steps.pmb-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/var/pmbootstrap/version
+            ~/.local/var/pmbootstrap/packages
+            ~/.local/var/pmbootstrap/cache_ccache_aarch64
+            ~/.local/var/pmbootstrap/cache_distfiles
+          key: pmb-lmi-v2-${{ steps.keys.outputs.kernel_hash }}
+
       - name: Build and export postmarketOS Phosh image
         env:
           USER_PASSWORD: ${{ inputs.user_password }}
         run: |
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
-          $PMB install --no-recommends --password "$USER_PASSWORD"
+          $PMB install --no-recommends --add=eudev --password "$USER_PASSWORD"
           $PMB export
 
           mkdir -p out
