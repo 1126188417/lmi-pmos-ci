@@ -3,7 +3,7 @@
 pkgname=device-xiaomi-lmi
 pkgdesc="Xiaomi POCO F2 Pro"
 pkgver=1
-pkgrel=12
+pkgrel=13
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -160,12 +160,14 @@ package() {
 	# fcitx5 native Wayland Chinese input
 	install -Dm755 "$srcdir/fcitx5-session-start" \
 		"$pkgdir/usr/bin/fcitx5-session-start"
-	install -Dm644 "$srcdir/fcitx5.desktop" \
-		"$pkgdir/etc/phrog/autostart/fcitx5.desktop"
-	install -Dm644 "$srcdir/fcitx5.desktop" \
-		"$pkgdir/etc/xdg/autostart/fcitx5.desktop"
+# 	install -Dm644 "$srcdir/fcitx5.desktop" \
+# 		"$pkgdir/etc/phrog/autostart/fcitx5.desktop"
+# 	install -Dm644 "$srcdir/fcitx5.desktop" \
+# 		"$pkgdir/etc/xdg/autostart/fcitx5.desktop"
 	install -Dm644 "$srcdir/fcitx5-profile" \
 		"$pkgdir/etc/skel/.config/fcitx5/profile"
+	mkdir -p "$pkgdir/etc/runlevels/default"
+	ln -s /etc/init.d/sshd "$pkgdir/etc/runlevels/default/sshd"
 }
 
 nonfree_firmware() {
