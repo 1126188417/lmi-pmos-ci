@@ -68,6 +68,11 @@ jobs:
             pmb-lmi-v2-
             pmb-lmi-v1-
 
+      - name: Restore abuild public keys for apk
+        run: |
+          mkdir -p ~/.local/var/pmbootstrap/config_apk_keys
+          cp -f ~/.local/var/pmbootstrap/config_abuild/*.pub ~/.local/var/pmbootstrap/config_apk_keys/ 2>/dev/null || true
+
       - name: Install pmbootstrap (3.12.x)
         run: |
           git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git ~/pmbootstrap
