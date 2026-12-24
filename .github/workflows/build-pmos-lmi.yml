@@ -72,6 +72,7 @@ jobs:
         run: |
           mkdir -p ~/.local/var/pmbootstrap/config_apk_keys
           cp -f ~/.local/var/pmbootstrap/config_abuild/*.pub ~/.local/var/pmbootstrap/config_apk_keys/ 2>/dev/null || true
+          sudo chmod -R a+rwX ~/.local/var/pmbootstrap/packages ~/.local/var/pmbootstrap/cache_ccache_aarch64 ~/.local/var/pmbootstrap/cache_distfiles 2>/dev/null || true
 
       - name: Install pmbootstrap (3.12.x)
         run: |
