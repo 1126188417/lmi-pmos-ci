@@ -19,4 +19,10 @@ for name in [*files, "60_lmi.nft"]:
     sig = sha512((d/name).read_bytes()).hexdigest()+'  '+name
     s, count = re.subn('^[0-9a-f]{128}  '+re.escape(name)+'$',sig,s,flags=re.M)
     if not count: s = s.replace('sha512sums="\n','sha512sums="\n'+sig+'\n')
+# abuild consumes one digest per source in order, regardless of the printed name.
+src = re.search(r'^source="\n([^"]+)"',s,re.M)[1].split()
+sums = {n:h for h,n in re.findall(r'^([0-9a-f]{128})  (.+)$',s,re.M)}
+lines = [sums[Path(x).name]+"  "+Path(x).name for x in src]
+assert len(lines)==len(sums)
+s = s.split('sha512sums="')[0] + 'sha512sums="\n' + '\n'.join(lines) + '\n"\n'
 p.write_text(s)

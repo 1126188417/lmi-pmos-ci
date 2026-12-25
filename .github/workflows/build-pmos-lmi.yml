@@ -47,7 +47,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3 git openssl zstd pigz coreutils android-sdk-libsparse-utils e2fsprogs python3-gi gir1.2-gtk-3.0 xvfb xauth
 
       - name: Test touch keyboard and mock NetworkManager
-        run: xvfb-run -a /usr/bin/python3 tools/test_b19.py --gui
+        run: |
+          python3 tools/check_sources.py
+          xvfb-run -a /usr/bin/python3 tools/test_b19.py --gui
 
       - name: Compute kernel and firmware cache keys
         id: keys
