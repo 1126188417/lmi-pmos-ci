@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=B19 Wi-Fi
+Name[zh_CN]=B19 联网助手
+Comment=Touch Wi-Fi setup and local diagnostics
+Exec=/usr/bin/lmi-connect
+Icon=network-wireless
+Categories=Settings;Network;
+X-Purism-FormFactor=Workstation;Mobile;
+X-KDE-FormFactors=desktop;handset;tablet;

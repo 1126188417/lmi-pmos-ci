@@ -1,6 +1,9 @@
 name: Build postmarketOS Phosh (xiaomi-lmi)
 
 on:
+  push:
+    branches: ['build/lmi-b19']
+    paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
       build_mode:
@@ -11,19 +14,13 @@ on:
         options:
           - full
           - fast
-      user_password:
-        description: 'Default Phosh user PIN/password (numeric recommended for touch lockscreen)'
-        required: true
-        default: '147147'
-        type: string
-      publish_release:
-        description: 'Also publish built images as a GitHub Release'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: lmi-b19-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-lmi-pmos:
@@ -32,6 +29,9 @@ jobs:
     steps:
       - name: Checkout CI repository
         uses: actions/checkout@v4
+
+        with:
+          persist-credentials: false
 
       - name: Free up runner disk space
         run: |
@@ -43,7 +43,10 @@ jobs:
       - name: Install host prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3 git openssl zstd pigz coreutils
+          sudo apt-get install -y --no-install-recommends python3 git openssl zstd pigz coreutils android-sdk-libsparse-utils e2fsprogs python3-gi gir1.2-gtk-3.0 xvfb xauth
+
+      - name: Test touch keyboard and mock NetworkManager
+        run: xvfb-run -a /usr/bin/python3 tools/test_b19.py --gui
 
       - name: Compute kernel and firmware cache keys
         id: keys
@@ -63,10 +66,6 @@ jobs:
             ~/.local/var/pmbootstrap/cache_distfiles
             ~/.local/var/pmbootstrap/config_abuild
           key: pmb-lmi-v3-${{ steps.keys.outputs.kernel_hash }}
-          restore-keys: |
-            pmb-lmi-v3-
-            pmb-lmi-v2-
-            pmb-lmi-v1-
 
       - name: Restore abuild public keys for apk
         run: |
@@ -149,8 +148,6 @@ jobs:
           cat ~/.config/pmbootstrap_v3.cfg
 
       - name: Build firmware, kernel, and device packages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
@@ -188,35 +185,20 @@ jobs:
             echo "=== Fast mode: reusing cached linux-postmarketos-qcom-sm8250-lmi package ==="
           fi
 
-      - name: Fix cache permissions
-        run: |
-          sudo chmod -R a+rX ~/.local/var/pmbootstrap/config_abuild ~/.local/var/pmbootstrap/packages ~/.local/var/pmbootstrap/cache_ccache_aarch64 ~/.local/var/pmbootstrap/cache_distfiles || true
-
-      - name: Save pmbootstrap package & ccache cache
-        if: steps.pmb-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.local/var/pmbootstrap/version
-            ~/.local/var/pmbootstrap/packages
-            ~/.local/var/pmbootstrap/cache_ccache_aarch64
-            ~/.local/var/pmbootstrap/cache_distfiles
-            ~/.local/var/pmbootstrap/config_abuild
-          key: pmb-lmi-v3-${{ steps.keys.outputs.kernel_hash }}
-
       - name: Build and export postmarketOS Phosh image
         env:
-          USER_PASSWORD: ${{ inputs.user_password }}
+          USER_PASSWORD: '147147'  # public setup PIN, only allow SSH on USB
         run: |
           set -euo pipefail
           PMB="python3 $HOME/pmbootstrap/pmbootstrap.py"
-          if ! $PMB install --no-recommends --add=eudev,stevia,font-cantarell,font-dejavu,font-noto-cjk,openssh --password "$USER_PASSWORD"; then
+          EXTRA=eudev,squeekboard,font-cantarell,font-dejavu,font-noto-cjk,openssh,phosh-mobile-settings,networkmanager-wifi,networkmanager-cli,postmarketos-usb-moded-default-profile-developer,postmarketos-usb-moded,postmarketos-usb-moded-openrc
+          if ! $PMB install --no-recommends --add="$EXTRA" --password "$USER_PASSWORD"; then
             $PMB chroot --rootfs -- sh -c '
               UDEVD=$(command -v udevd || find /usr /sbin /bin /lib -name udevd 2>/dev/null | head -n1 || true)
               echo "Detected udevd: $UDEVD"
               [ -n "$UDEVD" ] && [ ! -e /sbin/udevd ] && mkdir -p /sbin && ln -sf "$UDEVD" /sbin/udevd
             '
-            $PMB install --no-recommends --add=eudev,stevia,font-cantarell,font-dejavu,font-noto-cjk,openssh --password "$USER_PASSWORD"
+            $PMB install --no-recommends --add="$EXTRA" --password "$USER_PASSWORD"
           fi
 
           $PMB export
@@ -230,6 +212,8 @@ jobs:
             exit 1
           fi
 
+          set -o pipefail
+          python3 tools/verify_b19.py /tmp/postmarketOS-export/xiaomi-lmi.img | tee out/B19-checks.txt
           pigz -c /tmp/postmarketOS-export/xiaomi-lmi.img > out/rootfs-xiaomi-lmi.img.gz
           (cd out && sha256sum boot-xiaomi-lmi.img rootfs-xiaomi-lmi.img.gz > SHA256SUMS.txt)
           ls -lh out/
@@ -243,20 +227,12 @@ jobs:
             out/boot-xiaomi-lmi.img
             out/rootfs-xiaomi-lmi.img.gz
             out/SHA256SUMS.txt
+            out/B19-checks.txt
           retention-days: 14
 
-      - name: Publish GitHub Release (optional)
-        if: ${{ inputs.publish_release }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: pmos-lmi-r${{ github.run_number }}
-          name: postmarketOS Phosh xiaomi-lmi (Run #${{ github.run_number }})
-          files: |
-            out/boot-xiaomi-lmi.img
-            out/rootfs-xiaomi-lmi.img.gz
-            out/SHA256SUMS.txt
-
-      - name: Dump pmbootstrap log on failure
+      - name: Short failure summary
         if: failure()
         run: |
-          tail -n 120 ~/.local/var/pmbootstrap/log.txt || true
+          if [ -f ~/.local/var/pmbootstrap/log.txt ]; then
+            grep -iE 'ERROR:|unable to select|breaks:|conflicts:|not found|no such package|required by:|failed to' ~/.local/var/pmbootstrap/log.txt | tail -n 50 || true
+          fi
