@@ -10,7 +10,9 @@ table inet filter {
 table inet lmi_usb_only {
 	chain input {
 		type filter hook input priority -10; policy accept;
-		iifname { "usb*", "ncm*", "rndis*" } ip saddr 172.16.42.0/24 tcp dport 22 accept
+		iifname "usb*" ip saddr 172.16.42.0/24 tcp dport 22 accept
+		iifname "ncm*" ip saddr 172.16.42.0/24 tcp dport 22 accept
+		iifname "rndis*" ip saddr 172.16.42.0/24 tcp dport 22 accept
 		tcp dport 22 drop
 	}
 }

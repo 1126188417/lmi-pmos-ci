@@ -36,6 +36,7 @@ jobs:
       - name: Free up runner disk space
         run: |
           df -h
+          if (( $(df -BG --output=avail . | tail -1 | tr -dc 0-9) >= 20 )); then exit 0; fi
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
           sudo apt-get clean
           df -h

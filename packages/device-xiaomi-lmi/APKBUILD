@@ -100,7 +100,7 @@ depends="
 "
 makedepends="devicepkg-dev"
 source="
-	lmi-connect
+	lmi-connect.py
 	lmi-connect.desktop
 	00-lmi-usb.conf
 	95_lmi.gschema.override
@@ -165,7 +165,7 @@ package() {
 	# DHCP client replies + mDNS on top of pmOS base firewall
 	install -Dm644 "$srcdir/60_lmi.nft" "$pkgdir/etc/nftables.d/60_lmi.nft"
 
-	install -Dm755 "$srcdir/lmi-connect" "$pkgdir/usr/bin/lmi-connect"
+	install -Dm755 "$srcdir/lmi-connect.py" "$pkgdir/usr/bin/lmi-connect"
 	install -Dm644 "$srcdir/lmi-connect.desktop" "$pkgdir/usr/share/applications/lmi-connect.desktop"
 	install -Dm644 "$srcdir/00-lmi-usb.conf" "$pkgdir/etc/ssh/sshd_config.d/00-lmi-usb.conf"
 	install -Dm644 "$srcdir/95_lmi.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/95_lmi.gschema.override"
@@ -212,7 +212,7 @@ sha512sums="
 c0787e62f3c54f25f6998f685d1d4b5196cbd384b18512372e9dba40047f9fc87b84c3e7e9a6d51c901a65e517ad5fae473672c17a24abd1c4dae0f62e8d431d  95_lmi.gschema.override
 158c08b9d94db9a90a379cd69c35d82fa059e8622359d33726d1fbe985ca49d63218650b0e99bf6537a5b5b935fd64ed6596b4168f95a904a2c00e99f000791d  00-lmi-usb.conf
 9b76c77fde0e81b43aa96ccab73c22910d32430a4136967711e7d5a65880deae978272bc7e998e6295cba57d9e27cfc882c92a26587b0d9bc09ece3938fcb233  lmi-connect.desktop
-ec10fc4d4af179f2087a6872f77c87b02a20dd9dc706fecb8754acfdadfeecab95a2176c6fd161eb8895f0add0247130b43d322099c3d7c0fbed28d7ede89dbe  lmi-connect
+ec10fc4d4af179f2087a6872f77c87b02a20dd9dc706fecb8754acfdadfeecab95a2176c6fd161eb8895f0add0247130b43d322099c3d7c0fbed28d7ede89dbe  lmi-connect.py
 2c16ba75e0077b2b1eaefa4c73b287475505a1aeb291ec29316d41cc094277320f9d2aaabfd91eb1dc0f488ab2d61a94faef16e7afe0f1e226779113761b9a37  81-libssc-xiaomi-lmi.rules
 81930541fe99f87fdebe25eb9b6298ee3ce2ff6447fe373a1d8c7e743646c3443c013e2c307d0332813ea0262d0f857e368da59e870e9de05dac9e25c2b63bf4  lmi.conf
 269982346635d4ec84316d9abe287503e26cb70e12ff81afbd1da34b8bb4551d25c4d0e5be53d033e30e35388b0d77b253678c77d8cee8620a47c379926dda80  HiFi.conf
@@ -223,7 +223,7 @@ d78810d741136928380481dcb9fc593ecdbb09cef48534f1e0cbbcc78e7f6ddbbaee4ec175e90dd4
 5d8d5fa27219f81b3d5335c8746bc84e0e354c631589f263b7bd2baa9752ca462006bc3d38caea072f49344924ae13ad0f17b5d09f4644d15e9de87f8820fa46  locale.conf
 bbc57fee2b8fd8f7ac8961ddf294d3cad063de044793f8d2c09522d945369ebf7b7cf6aad2f0d52f2ad60ceea4d69581d3e239bbf81c430ce1c930cf671edfaa  phoshdebug
 c2126dcad1bb1e2fed163678592bf155246c0e4314af35d08eeb5e177a468f21f739fb916b37310bda782f1746ad5f79ba12fa73f3b3f6e25cdc8329692fc0d1  xiaomi,lmi.json
-33e839f37c06d2622cbff4603539caa33a1dca234149bdaa2a49d5f33cf4b14cd8f1f80233cc816d85ef21f7acfede4237d9534659872d40ca41f01f62cb3d26  60_lmi.nft
+f09332d878c8125d1a39f4b60297da24e65c263e3f81daba00dd7be24860a1cd18cb025ed868c795c5f50b217708b17ab9394349d981827d96fbe1c1a05426d3  60_lmi.nft
 127674faf4e1270997e5a2f0ea6df1fa3b7ef33090aa23319c88a7b90d1b1fb4251f49096cb789e01529dd052a6f6ca45dfa032913d5782433bde89248132f30  fcitx5-session-start
 5d90a3bebc7210ac4c0a4fac6fa7070d215ed15a280127baa0db25f11f1c14be55bf20ce7b809d23929e0e3fc9617f43bb7133097ff02621d3a2533219b1dfa5  fcitx5.desktop
 4ff07a30bfda2fea6d70a49bd7dc8926ffb253057b00d184402ea35c5ee6aa7794032348a1aa17d99d9ace3d34862414a0c4a0dcf2d5ccb55ec19b93a4eb5465  fcitx5-profile

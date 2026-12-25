@@ -4,7 +4,7 @@ import sys
 from types import SimpleNamespace
 import string
 
-m = SimpleNamespace(**run_path("packages/device-xiaomi-lmi/lmi-connect", run_name="lmi"))
+m = SimpleNamespace(**run_path("packages/device-xiaomi-lmi/lmi-connect.py", run_name="lmi"))
 assert set(''.join(m.SYMS)) == set(string.punctuation)
 assert set(''.join(m.ROWS)) == set(string.digits + string.ascii_lowercase)
 for key in ("", "1234567", "X"*64, "A"*65, "a"*10+"\n"):

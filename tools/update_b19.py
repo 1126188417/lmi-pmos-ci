@@ -4,14 +4,14 @@ import re
 d = Path("packages/device-xiaomi-lmi")
 p = d / "APKBUILD"
 s = p.read_text()
-files = {"lmi-connect":"/usr/bin/lmi-connect",
+files = {"lmi-connect.py":"/usr/bin/lmi-connect",
          "lmi-connect.desktop":"/usr/share/applications/lmi-connect.desktop",
          "00-lmi-usb.conf":"/etc/ssh/sshd_config.d/00-lmi-usb.conf",
          "95_lmi.gschema.override":"/usr/share/glib-2.0/schemas/95_lmi.gschema.override"}
 if "pkgrel=13" in s:
     s = s.replace("pkgrel=13","pkgrel=14").replace('source="\n','source="\n' + ''.join('\t'+f+'\n' for f in files))
     s = s.replace('\t# fcitx5 native Wayland Chinese input', ''.join(
-        f'\tinstall -Dm{755 if f=="lmi-connect" else 644} "$srcdir/{f}" "$pkgdir{t}"\n' for f,t in files.items())+
+        f'\tinstall -Dm{755 if f=="lmi-connect.py" else 644} "$srcdir/{f}" "$pkgdir{t}"\n' for f,t in files.items())+
         '\n\t# Keep pinyin available for manual testing, but do not compete with the OSK.')
     s = s.replace('\tfont-noto-cjk\n','\tfont-noto-cjk\n\tpython3\n\tpy3-gobject3\n\tgtk+3.0\n\tsqueekboard\n')
     s = re.sub(r'^# \tinstall -Dm644 "\$srcdir/fcitx5.desktop".*\n# .*\n','',s,flags=re.M)

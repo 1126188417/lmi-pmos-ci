@@ -47,7 +47,7 @@ def audit(img):
     for f in ("/usr/bin/lmi-connect","/usr/share/applications/lmi-connect.desktop",
               "/etc/ssh/sshd_config.d/00-lmi-usb.conf","/etc/nftables.d/60_lmi.nft",
               "/usr/share/glib-2.0/schemas/95_lmi.gschema.override"):
-        require(read(f)==(Path("packages/device-xiaomi-lmi")/Path(f).name).read_bytes(),f)
+        require(read(f)==(Path("packages/device-xiaomi-lmi")/("lmi-connect.py" if f.endswith("/lmi-connect") else Path(f).name)).read_bytes(),f)
     require(re.search(rb"Mode:\s+0*755\b",debug("stat /usr/bin/lmi-connect")), "helper executable")
     for path in ("/usr/bin/squeekboard", "/usr/bin/nmcli", "/usr/bin/usb-signaller",
                  "/usr/lib/usb-signaller/usb-signaller.toml", "/usr/bin/python3",
