@@ -1,0 +1,21 @@
+name: LMI Ubuntu Touch U3 rootfs audit
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u23/rootfs.py', '.github/workflows/lmi-ut-rootfs.yml']
+permissions:
+  contents: read
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -u ut/u23/rootfs.py "$RUNNER_TEMP/ubuntu.tar.xz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: u3-rootfs-metadata
+          path: rootfs.json
+          if-no-files-found: error

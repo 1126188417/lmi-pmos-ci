@@ -1,12 +1,13 @@
-name: LMI Ubuntu Touch U2+U3 - components only
+name: LMI Ubuntu Touch U2 kernel components
 on:
   push:
     branches: [build/lmi-ut-u23]
-    paths: ['ut/u23/**', 'ut/u1/**', '.github/workflows/lmi-ut-u23.yml']
+    paths: ['ut/u23/kernel.sh', 'ut/u1/**', '.github/workflows/lmi-ut-u23.yml']
 permissions:
   contents: read
 jobs:
   compile:
+    if: "!startsWith(github.event.head_commit.message, '[rootfs-only]')"
     runs-on: ubuntu-22.04
     timeout-minutes: 80
     steps:
@@ -43,17 +44,4 @@ jobs:
           name: u2-kernel-components
           path: ${{ runner.temp }}/src/kernel-report
           retention-days: 5
-          if-no-files-found: error
-  rootfs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: python3 -u ut/u23/rootfs.py "$RUNNER_TEMP/ubuntu.tar.xz"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: u3-rootfs-metadata
-          path: rootfs.json
           if-no-files-found: error

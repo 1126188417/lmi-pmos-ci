@@ -13,26 +13,21 @@ def fetch(path):
     return res
 
 def select(channels):
-    print('channels',list(channels)[:60])
-    for name in sorted(channels,key=lambda n:('stable' not in n,n)):
-        if '24.04' not in name or 'stable' not in name:
-            continue
-        devices=channels[name].get('devices',{})
-        print(name, list(devices)[:45])
-        for ref in ('halium_arm64','FP4','fp4','surya','fajita','enchilada','alioth','sargo','bonito','miatoll','beryllium','kebab','FP5','fp5'):
-            if ref not in devices:
-                continue
-            idx=devices[ref]['index']
-            images=json.load(fetch(idx))['images']
-            for image in sorted(images,key=lambda i:i['version'],reverse=True):
-                if image['type']!='full':
-                    continue
-                print(ref,[f['path'] for f in image['files']])
-                for f in image['files']:
-                    if Path(f['path']).name.startswith('ubuntu-') and f['path'].endswith('.tar.xz'):
-                        return name,ref,idx,image['version'],f
-                break
-    raise RuntimeError('no generic archive resolved')
+    name='24.04-2.x/arm64/android9plus/stable'
+    archive='/pool/rootfs-e55afe7d9175080db4c0422876f2a9478592bc1205541bf8853a4a6ae0797469.tar.xz'
+    hits=[]
+    for ref in ('FP4','surya'):
+        idx=channels[name]['devices'][ref]['index']
+        images=json.load(fetch(idx))['images']
+        for image in sorted(images,key=lambda i:i['version'],reverse=True):
+            if image['type']=='full':
+                files=[f for f in image['files'] if f['path']==archive]
+                if len(files)==1:
+                    hits.append((idx,image['version'],files[0]))
+                    break
+    if len(hits)!=2 or hits[0][2]['checksum']!=hits[1][2]['checksum']:
+        raise RuntimeError('shared rootfs missing or conflicting')
+    return name,['FP4','surya'],[h[0] for h in hits],[h[1] for h in hits],hits[0][2]
 
 if __name__=='__main__':
     name,ref,idx,v,f=select(json.load(fetch('channels.json')))
@@ -51,7 +46,8 @@ if __name__=='__main__':
         raise ValueError('archive digest or size')
     found=set()
     with tarfile.open(target,'r|xz') as archive:
-        for m in archive:
+        for number,m in enumerate(archive):
+            if number<10 or m.size>150000000: print(m.name,m.size)
             p=m.name.removeprefix('./').lstrip('/').removeprefix('system/')
             if '..' in Path(m.name).parts:
                 raise ValueError('path traversal')
@@ -60,7 +56,7 @@ if __name__=='__main__':
                 head=archive.extractfile(m).read(20)
                 if head[:6]==b'\x7fELF\x02\x01' and head[18:20]==b'\xb7\x00':
                     found.add('arm64')
-            if p.startswith('usr/bin/lomiri'): found.add('lomiri')
+            if p in ('usr/bin/lomiri','usr/bin/lomiri-session','usr/bin/lomiri-launch'): found.add('lomiri')
             if p in ('usr/lib/os-release','etc/os-release'):
                 data=archive.extractfile(m).read(8192)
                 print(data[:250])
