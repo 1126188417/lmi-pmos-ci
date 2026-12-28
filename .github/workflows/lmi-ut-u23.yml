@@ -2,12 +2,11 @@ name: LMI Ubuntu Touch U2 kernel components
 on:
   push:
     branches: [build/lmi-ut-u23]
-    paths: ['ut/u23/kernel.sh', 'ut/u1/**', '.github/workflows/lmi-ut-u23.yml']
+    paths: ['ut/u23/kernel.sh', 'ut/u23/halium.config', 'ut/u1/**', '.github/workflows/lmi-ut-u23.yml']
 permissions:
   contents: read
 jobs:
   compile:
-    if: "!startsWith(github.event.head_commit.message, '[rootfs-only]')"
     runs-on: ubuntu-22.04
     timeout-minutes: 80
     steps:
@@ -34,7 +33,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang-14 lld-14 llvm-14 bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi device-tree-compiler python3 libssl-dev
+          sudo apt-get install -y --no-install-recommends clang-14 lld-14 llvm-14 bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi device-tree-compiler python3
       - name: Build kernel, DTBs and modules
         run: |
           export PATH="/usr/lib/llvm-14/bin:$PATH"

@@ -4,7 +4,13 @@ root=$(realpath "$1")
 out="$root/out"
 dest="$root/kernel-report"
 mkdir -p "$dest"
-bash ut/u1/build.sh "$root"
+mkdir -p "$root/check"
+cp ut/u1/{audit.py,build.sh,sources.json} "$root/check/"
+cat ut/u1/ubuntu.config ut/u23/halium.config > "$root/check/ubuntu.config"
+bash "$root/check/build.sh" "$root"
+for symbol in DEVTMPFS FHANDLE SYSVIPC IPC_NS NET_NS PID_NS USER_NS UTS_NS VT; do
+    grep -Fx "CONFIG_${symbol}=y" "$out/.config"
+done
 cp "$out/audit.json" "$dest"
 cp "$out/.config" "$dest/resolved.config"
 cd "$root/kernel_xiaomi_sm8250"
@@ -21,7 +27,7 @@ for task in dtbs Image modules; do
     if [[ "$task" == dtbs ]]; then
         dt="$out/arch/arm64/boot/dts/vendor/qcom"
         for f in kona.dtb kona-v2.dtb kona-v2.1.dtb lmi-sm8250-overlay.dtbo; do
-            fdtget "$dt/$f" / model
+            fdtget -l "$dt/$f" / >/dev/null
             cp "$dt/$f" "$dest/"
         done
         fdtget "$dest/lmi-sm8250-overlay.dtbo" / model | grep -i lmi
