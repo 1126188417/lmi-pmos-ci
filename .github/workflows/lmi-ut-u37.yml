@@ -1,0 +1,23 @@
+name: LMI U3.7 - B19 boot header reference
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u37/**', '.github/workflows/lmi-ut-u37.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify unmodified build 21 and inspect header
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17818504724/zip" >b19.zip
+          echo "40334f7ea4512c7f922c45cc2610b1523b0c9d5f5e0d0ede4bf37a0639563efc  b19.zip" | sha256sum -c -
+          python3 ut/u37/boot.py
