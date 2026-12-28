@@ -1,0 +1,61 @@
+name: LMI Ubuntu Touch U3.2 Android 16 component build
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u32/**', '.github/workflows/lmi-ut-u32.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned LineageOS sources
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          for repo, sha in json.load(open('ut/u32/sources.json')).items():
+              if not re.fullmatch('[a-z0-9_-]+',repo) or not re.fullmatch('[0-9a-f]{40}',sha):
+                  raise ValueError(repo)
+              dest = pathlib.Path(os.environ['RUNNER_TEMP'])/'src'/repo
+              dest.mkdir(parents=True)
+              def git(*args):
+                  return subprocess.check_output(['git',*args],cwd=dest,text=True).strip()
+              git('init','-q')
+              git('fetch','-q','--depth=1','--no-tags','https://github.com/LineageOS/android_'+repo+'.git',sha)
+              git('checkout','-q','--detach','FETCH_HEAD')
+              if git('rev-parse','HEAD') != sha:
+                  raise ValueError(repo)
+          PY
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi device-tree-compiler python3
+      - name: Build kernel, DTBs and modules
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          bash ut/u32/kernel.sh "$RUNNER_TEMP/src"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: u32-lmi16-components-NOT-FLASHABLE
+          path: ${{ runner.temp }}/src/kernel-report
+          retention-days: 5
+          if-no-files-found: error
+  adaptation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Inspect upstream Halium tooling and dynamic-partition initrd
+        run: |
+          set -eu
+          curl -fLsS --retry 2 https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-arm64 -o initrd
+          sha256sum initrd
+          echo 'da1073d025e3ffca88b70463841509260e364771ce0733ed76a0b6eaf7eedc8e  initrd' | sha256sum -c -
+          file initrd
+          git init -q tools
+          git -C tools fetch -q --depth=1 https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools.git 7dd99e0de224931a7af1ffcc8d41f3c4c51f5316
+          git -C tools checkout -q --detach FETCH_HEAD
+          git -C tools grep -nE 'https?://|system.img|android.img' -- '*.sh' | head -110
