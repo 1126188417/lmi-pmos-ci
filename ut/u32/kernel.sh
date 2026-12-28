@@ -12,6 +12,20 @@ sed '/^CONFIG_SECURITY_APPARMOR_BOOTPARAM_VALUE=/d' ut/u1/ubuntu.config ut/u23/h
 echo 'CONFIG_DEFAULT_SECURITY_APPARMOR=y' >> "$here/ubuntu.config"
 python3 "$here/audit.py" "$root"
 cd "$root/kernel_xiaomi_sm8250"
+# U39e: match upstream Linux v6.6 include/linux/lsm_hook_defs.h.
+# Unhandled parameters must reach the filesystem, including "source".
+# Preserve all security modules, their order and explicit decisions.
+python3 - <<'PATCH'
+from pathlib import Path
+p = Path("include/linux/lsm_hook_defs.h")
+s = p.read_text()
+old = "LSM_HOOK(int, 0, fs_context_parse_param,"
+if s.count(old) != 1 or "if (ret != -ENOPARAM)" not in Path("fs/fs_context.c").read_text():
+    raise SystemExit("unexpected filesystem parameter ABI")
+p.write_text(s.replace(old, old.replace(", 0,", ", -ENOPARAM,")))
+PATCH
+git diff --check
+git diff -- include/linux/lsm_hook_defs.h | tee "$dest/u39e-param.patch"
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM_IAS=1
 export CLANG_TRIPLE=aarch64-linux-gnu- LLVM=1
 cfg=arch/arm64/configs/vendor
@@ -20,6 +34,7 @@ bash scripts/kconfig/merge_config.sh -m -O "$out" "$cfg/kona-perf_defconfig" "$c
 make O="$out" olddefconfig
 python3 "$here/audit.py" "$root" --config "$out/.config" | tee "$out/audit.json"
 grep -E '^CONFIG_LSM="([^"]*,)?apparmor(,|")' "$out/.config"
+grep -E '^CONFIG_(BPF_LSM|SECURITY_APPARMOR|SECURITY_SELINUX|LSM)=' "$out/.config"
 for symbol in DEVTMPFS FHANDLE SYSVIPC IPC_NS NET_NS PID_NS USER_NS UTS_NS VT; do
     grep -Fx "CONFIG_${symbol}=y" "$out/.config"
 done
