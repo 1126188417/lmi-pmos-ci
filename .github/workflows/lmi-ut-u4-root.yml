@@ -1,0 +1,39 @@
+name: LMI U4 Ubuntu Touch root file (not a partition image)
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['.github/workflows/lmi-ut-u4-root.yml']
+permissions:
+  contents: read
+jobs:
+  root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compose and verify pinned Noble and Halium 16
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y pigz
+          bash ut/u33/stage.sh
+          cd "$RUNNER_TEMP"
+          test "$(stat -c%s stage.ext4)" = 4294967296
+          debugfs -R 'stat /usr/lib/systemd/systemd' stage.ext4 | grep 'Type: regular'
+          mkdir export
+          mv stage.ext4 lmi-u4.ext4
+          sha256sum lmi-u4.ext4 | tee export/ROOT.sha256
+          pigz -n -3 -c lmi-u4.ext4 > export/lmi-u4.ext4.gz
+          cd export
+          sha256sum lmi-u4.ext4.gz | tee PACK.sha256
+          pigz -dc lmi-u4.ext4.gz | sha256sum | grep -F "$(cut -d' ' -f1 ROOT.sha256)"
+          echo 'Regular file for B19 only. Never flash. Generic Noble and Halium 16, no Android startup.' >README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-u4-root-file-DO-NOT-FLASH
+          path: ${{ runner.temp }}/export/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
