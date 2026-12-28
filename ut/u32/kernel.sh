@@ -6,7 +6,10 @@ out="$root/out"
 dest="$root/kernel-report"
 mkdir -p "$out" "$dest" "$here"
 cp ut/u32/{audit.py,sources.json} "$here/"
-cat ut/u1/ubuntu.config ut/u23/halium.config > "$here/ubuntu.config"
+# This LSM backport enables AppArmor in lsm.c instead of the legacy knob.
+grep -Fq 'static int apparmor_enabled __lsm_ro_after_init = 1;' "$root/kernel_xiaomi_sm8250/security/apparmor/lsm.c"
+sed '/^CONFIG_SECURITY_APPARMOR_BOOTPARAM_VALUE=/d' ut/u1/ubuntu.config ut/u23/halium.config > "$here/ubuntu.config"
+echo 'CONFIG_DEFAULT_SECURITY_APPARMOR=y' >> "$here/ubuntu.config"
 python3 "$here/audit.py" "$root"
 cd "$root/kernel_xiaomi_sm8250"
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM_IAS=1
@@ -16,6 +19,7 @@ bash scripts/kconfig/merge_config.sh -m -O "$out" "$cfg/kona-perf_defconfig" "$c
   "$cfg/xiaomi/sm8250-common.config" "$cfg/xiaomi/lmi.config" "$here/ubuntu.config"
 make O="$out" olddefconfig
 python3 "$here/audit.py" "$root" --config "$out/.config" | tee "$out/audit.json"
+grep -E '^CONFIG_LSM="([^"]*,)?apparmor(,|")' "$out/.config"
 for symbol in DEVTMPFS FHANDLE SYSVIPC IPC_NS NET_NS PID_NS USER_NS UTS_NS VT; do
     grep -Fx "CONFIG_${symbol}=y" "$out/.config"
 done
