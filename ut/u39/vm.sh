@@ -42,7 +42,7 @@ sudo sgdisk --set-alignment=1 -n 1:2048:124927 -n 2:124928:28051445 "$inner"
 sudo losetup -d "$inner"
 inner=
 mkdir -p seed/etc
-mkfs.ext4 -q -F -b 4096 -i 1048576 -d seed -E offset=$((1048576+511705088)),nodiscard,lazy_itable_init=1,lazy_journal_init=1 mock.raw 27926518
+mkfs.ext4 -q -F -O ^orphan_file,metadata_csum_seed -b 4096 -i 1048576 -d seed -E offset=$((1048576+511705088)),nodiscard,lazy_itable_init=1,lazy_journal_init=1 mock.raw 27926518
 run(){
     timeout 135 qemu-system-aarch64 -M virt -cpu max -m 1024 -smp 2 -nographic -no-reboot \
       -kernel kroot/boot/vmlinuz-* -initrd test.gz -append 'console=ttyAMA0 rdinit=/loader panic=2' \
@@ -51,8 +51,9 @@ run(){
     tail -24 "$1"
     grep -F "$2" "$1"
 }
-run valid.log LMI39CS00U1E000K00
+run valid.log LMI39DS00U1E000K00
 grep -F U39_UBUNTU_ARM64 valid.log
+grep -F 'F000022C2H1R000' valid.log
 # Damage only the mock filesystem checksum. Preserve magic and clean state.
 python3 - <<'PYTEST'
 with open('mock.raw','r+b') as f:
@@ -62,9 +63,9 @@ with open('mock.raw','r+b') as f:
     f.seek(pos)
     f.write(bytes([old^1]))
 PYTEST
-run checksum.log LMI39CS18U1E
-grep -Eq 'LMI39CS18U1E[0-9]{3}K04F' checksum.log
-if grep -q LMI39CS18U1E000 checksum.log; then exit 1; fi
+run checksum.log LMI39DS18U1E
+grep -Eq 'LMI39DS18U1E[0-9]{3}K04F' checksum.log
+if grep -q LMI39DS18U1E000 checksum.log; then exit 1; fi
 printf 'BAD!'  | dd of=mock.raw bs=1 seek=$((1048576+511705088+1024+56)) conv=notrunc status=none
-run damaged.log LMI39CS17U0E000K00
+run damaged.log LMI39DS17U0E000K00
 if grep -q U39_UBUNTU_ARM64 damaged.log; then exit 1; fi

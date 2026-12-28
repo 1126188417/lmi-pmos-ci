@@ -50,6 +50,44 @@ static int put(const char *p,const char *v) {
 // Only transmit fixed numeric fields, never log text or filesystem identifiers.
 static int shell_ok, mount_errno, reason;
 static uint32_t incompat;
+static int host_present, control=999, crc32c;
+#define SAFE_FLAGS (MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC)
+static int directory(const char *path) {
+    struct stat st;
+    if(mkdir(path,0700) && errno!=EEXIST) return 0;
+    return !lstat(path,&st) && S_ISDIR(st.st_mode);
+}
+// A new, known ext4 image in the initramfs. Never attach it over an existing loop.
+static int control_ext4(int ctl) {
+    int file=open("/control.img",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    int idx=ioctl(ctl,LOOP_CTL_GET_FREE,0);
+    if(file<0 || idx!=1 || !ready("/dev/loop1")) return 901;
+    int fd=open("/dev/loop1",O_RDWR|O_CLOEXEC);
+    if(fd<0 || ioctl(fd,LOOP_SET_FD,file)) return 902;
+    int ro=0;
+    struct loop_info64 st={.lo_flags=LO_FLAGS_READ_ONLY|LO_FLAGS_AUTOCLEAR};
+    if(ioctl(fd,BLKROGET,&ro) || !ro || ioctl(fd,LOOP_SET_BLOCK_SIZE,4096UL) ||
+       ioctl(fd,LOOP_SET_STATUS64,&st)) return 903;
+    int res=0;
+    if(mount("/dev/loop1","/ram-check","ext4",SAFE_FLAGS,"noload")) res=errno;
+    else {
+        if(!same("/ram-check/marker","LMI39D")) res=904;
+        if(umount("/ram-check")) res=905;
+    }
+    close(fd); close(file);
+    return res;
+}
+static void crypto_hint(void){
+    if(!directory("/proc") || mount("proc","/proc","proc",SAFE_FLAGS,NULL)) return;
+    FILE *f=fopen("/proc/crypto","r");
+    if(!f) return;
+    crc32c=1;
+    char line[256];
+    while(fgets(line,sizeof line,f)) {
+        if(!strncmp(line,"name",4) && strstr(line,": crc32c\n")) crc32c=2;
+    }
+    fclose(f);
+}
 static int ext4_hint(void) {
     static char logbuf[262145];
     int n=klogctl(3,logbuf,sizeof(logbuf)-1);
@@ -72,7 +110,7 @@ static int ext4_hint(void) {
     return best;
 }
 static void result(char id[64],int code){
-    snprintf(id,64,"LMI39CS%02dU%dE%03dK%02dF%08X",code,shell_ok,mount_errno,reason,incompat);
+    snprintf(id,64,"LMI39DS%02dU%dE%03dK%02dF%08XH%dR%03dC%d",code,shell_ok,mount_errno,reason,incompat,host_present,control,crc32c);
 }
 static int ubuntu(void);
 static void notify(int code) {
@@ -131,15 +169,23 @@ static int check(void) {
     int rc=ubuntu();
     if(rc) return rc;
     shell_ok=1;
-    if(mount("/dev/loop0p2","/host","ext4",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,"noload")){
+    struct stat node,opened;
+    host_present=!lstat("/host",&node) && S_ISDIR(node.st_mode);
+    if(!directory("/ram-check") || !directory("/b19-ro")) return 23;
+    crypto_hint();
+    control=control_ext4(ctl);
+    if(control>=900) return 24;
+    if(lstat("/dev/loop0p2",&node) || !S_ISBLK(node.st_mode) || fstat(p,&opened) ||
+       node.st_rdev!=opened.st_rdev || ioctl(p,BLKROGET,&ro) || !ro) return 25;
+    if(mount("/dev/loop0p2","/b19-ro","ext4",SAFE_FLAGS,"noload")){
         mount_errno=errno;
         reason=ext4_hint();
         return 18;
     }
     // Only test a known system path, then unmount.
     struct stat st;
-    int ok=!lstat("/host/etc",&st) && S_ISDIR(st.st_mode);
-    if(umount("/host") || !ok) return 19;
+    int ok=!lstat("/b19-ro/etc",&st) && S_ISDIR(st.st_mode);
+    if(umount("/b19-ro") || !ok) return 19;
     close(p); close(lp); close(ctl); close(src);
     return 0;
 }
