@@ -1,0 +1,48 @@
+name: LMI Ubuntu Touch U1 - ARM64 kernel objects
+on:
+  push:
+    branches: [build/lmi-ut-u1]
+    paths: ['ut/u1/**', '.github/workflows/lmi-ut-u1.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned LineageOS sources
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          for repo, sha in json.load(open('ut/u1/sources.json')).items():
+              if not re.fullmatch('[a-z0-9_-]+',repo) or not re.fullmatch('[0-9a-f]{40}',sha):
+                  raise ValueError(repo)
+              dest = pathlib.Path(os.environ['RUNNER_TEMP'])/'src'/repo
+              dest.mkdir(parents=True)
+              def git(*args):
+                  return subprocess.check_output(['git',*args],cwd=dest,text=True).strip()
+              git('init','-q')
+              git('fetch','-q','--depth=1','--no-tags','https://github.com/LineageOS/android_'+repo+'.git',sha)
+              git('checkout','-q','--detach','FETCH_HEAD')
+              if git('rev-parse','HEAD') != sha:
+                  raise ValueError(repo)
+          PY
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-14 lld-14 llvm-14 bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+      - name: Verify merged config and compile four ARM64 objects
+        run: |
+          export PATH="/usr/lib/llvm-14/bin:$PATH"
+          bash ut/u1/build.sh "$RUNNER_TEMP/src"
+      - name: Save report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: lmi-ut-u1-report
+          path: |
+            ${{ runner.temp }}/src/out/SHA256SUMS
+            ${{ runner.temp }}/src/out/audit.json
+          if-no-files-found: error
