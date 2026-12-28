@@ -1,0 +1,16 @@
+name: LMI U3.1 read-only probe fixtures
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u23/vendor31.py','ut/u23/test_vendor31.py','.github/workflows/lmi-ut-vendor31.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 ut/u23/test_vendor31.py --ext4
