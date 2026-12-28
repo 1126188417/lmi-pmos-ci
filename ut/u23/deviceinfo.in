@@ -1,0 +1,17 @@
+# Planning inputs only. No partition target or flash recipe.
+deviceinfo_name="Redmi K30 Pro / POCO F2 Pro"
+deviceinfo_manufacturer="Xiaomi"
+deviceinfo_codename="lmi"
+deviceinfo_arch="aarch64"
+deviceinfo_kernel_source="https://github.com/LineageOS/android_kernel_xiaomi_sm8250"
+deviceinfo_kernel_source_branch="lineage-20"
+# CI uses the exact kernel commit from ut/u1/sources.json.
+# Before using an external builder, stage the combined Ubuntu + Halium fragment.
+deviceinfo_kernel_defconfig="vendor/kona-perf_defconfig vendor/xiaomi/sm8250-common.config vendor/xiaomi/lmi.config halium-lmi.config"
+deviceinfo_kernel_clang_compile="true"
+deviceinfo_kernel_use_lld="true"
+deviceinfo_kernel_llvm_compile="true"
+deviceinfo_kernel_image_name="Image"
+deviceinfo_halium_version="13"
+deviceinfo_dtbo="vendor/qcom/lmi-sm8250-overlay.dtbo"
+# Boot header, DTB selection, console=tty0 cmdline and systempart pending verification.
