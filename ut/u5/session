@@ -1,0 +1,31 @@
+#!/bin/bash
+set -eu
+echo U5_SYSTEMD_SERVICE
+echo 60 >/run/progress
+mkdir -p /run/dbus
+dbus-daemon --system --fork --nopidfile
+echo U5_DBUS_OK
+echo 61 >/run/progress
+uid=$(id -u phablet)
+test "$uid" -gt 0
+export HOME=/home/phablet USER=phablet LOGNAME=phablet XDG_RUNTIME_DIR=/run/user/$uid
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME"
+chmod 700 "$XDG_RUNTIME_DIR"
+chown phablet "$HOME" "$XDG_RUNTIME_DIR"
+for f in /dev/dri/* /dev/graphics/fb* /dev/fb* /dev/input/event* /dev/kgsl-3d0; do
+  if test -c "$f"; then chown phablet "$f"; fi
+done
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Lomiri LANG=C.UTF-8
+export QT_QPA_PLATFORM=mirserver
+command -v lomiri
+command -v dbus-run-session
+command -v setpriv
+echo 62 >/run/progress
+echo U5_TRY_LOMIRI
+set +e
+setpriv --reuid=phablet --regid="$(id -g phablet)" --init-groups --no-new-privs dbus-run-session -- /usr/bin/lomiri > /run/display.log 2>&1
+rc=$?
+echo U5_LOMIRI_EXIT "$rc"
+tail -15 /run/display.log
+echo 63 >/run/progress
+sleep 120
