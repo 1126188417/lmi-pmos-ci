@@ -1,0 +1,16 @@
+name: LMI U3.3 - validate Halium 16 userspace inputs
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u33/**','.github/workflows/lmi-ut-u33.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ut/u33/stage.sh
