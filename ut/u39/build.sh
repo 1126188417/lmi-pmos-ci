@@ -1,4 +1,8 @@
 set -euo pipefail
+echo "0634848589e9e459d7724b110f2a60913a425ad23aad90d819c5cd0921e2ecb6  Image" | sha256sum -c -
+grep -Fq "+LSM_HOOK(int, -ENOPARAM, fs_context_parse_param," u39e-param.patch
+grep -Fx CONFIG_BPF_LSM=y resolved.config
+grep -Fx CONFIG_SECURITY_APPARMOR=y resolved.config
 for sym in DEVTMPFS EXT4_FS BLK_DEV_LOOP EFI_PARTITION USB_CONFIGFS USB_CONFIGFS_NCM RD_GZIP; do grep -Fx "CONFIG_$sym=y" resolved.config; done
 gcc -Wall -Wextra -Werror -static -Os ut/u39/init.c -o native
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -Os -s ut/u39/init.c -o init
@@ -24,7 +28,7 @@ assert not needed,needed
 PY
 qemu-aarch64 -L ram/ubuntu ram/ubuntu/usr/bin/bash --noprofile --norc -c 'echo "Ubuntu shell $BASH_VERSION"'
 mkdir control-tree
-echo LMI39D >control-tree/marker
+echo LMI39E >control-tree/marker
 truncate -s 16M ram/control.img
 mkfs.ext4 -q -F -b 4096 -O ^orphan_file,metadata_csum_seed -d control-tree ram/control.img
 e2fsck -fn ram/control.img
@@ -36,11 +40,11 @@ fdtget -tx kona-v2.1.dtb / qcom,msm-id | grep -x '164 20001'
 fdtget -tx lmi-sm8250-overlay.dtbo / qcom,board-id | grep -x '25 0'
 gzip -n -9 -c Image >Image.gz
 cat Image.gz lmi.dtb >kernel
-python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --header_version 2 --pagesize 4096 --base 0 --kernel_offset 0x8000 --ramdisk_offset 0x8000000 --tags_offset 0x100 --dtb_offset 0x9000000 --cmdline 'console=tty0 panic=12 androidboot.hardware=qcom' --output out/lmi-u39d-ram-probe.img
+python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --header_version 2 --pagesize 4096 --base 0 --kernel_offset 0x8000 --ramdisk_offset 0x8000000 --tags_offset 0x100 --dtb_offset 0x9000000 --cmdline 'console=tty0 panic=12 androidboot.hardware=qcom' --output out/lmi-u39e-ram-probe.img
 python3 - <<'PY'
 from pathlib import Path
 import struct,zlib,gzip
-b=Path('out/lmi-u39d-ram-probe.img').read_bytes()
+b=Path('out/lmi-u39e-ram-probe.img').read_bytes()
 assert len(b)<134217728 and b[:8]==b'ANDROID!'
 assert struct.unpack_from('<II',b,36)==(4096,2)
 assert [struct.unpack_from('<I',b,i)[0] for i in [12,20,32,1652]]==[32768,134217728,256,150994944]
@@ -65,6 +69,6 @@ assert z.unused_data==Path('lmi.dtb').read_bytes()
 assert gzip.decompress(Path('ram.gz').read_bytes()).startswith(b'070701')
 PY
 (cd out && sha256sum *.img | tee SHA256SUMS)
-hash=$(sha256sum out/lmi-u39d-ram-probe.img | cut -d' ' -f1)
+hash=$(sha256sum out/lmi-u39e-ram-probe.img | cut -d' ' -f1)
 sed "s/@HASH@/$hash/" ut/u39/Test-U39.ps1 >out/Test-U39.ps1
 pwsh -NoProfile -Command '[void][scriptblock]::Create((Get-Content -Raw out/Test-U39.ps1))'

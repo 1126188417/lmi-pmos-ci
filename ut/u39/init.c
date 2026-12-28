@@ -71,7 +71,7 @@ static int control_ext4(int ctl) {
     int res=0;
     if(mount("/dev/loop1","/ram-check","ext4",SAFE_FLAGS,"noload")) res=errno;
     else {
-        if(!same("/ram-check/marker","LMI39D")) res=904;
+        if(!same("/ram-check/marker","LMI39E")) res=904;
         if(umount("/ram-check")) res=905;
     }
     close(fd); close(file);
@@ -110,7 +110,7 @@ static int ext4_hint(void) {
     return best;
 }
 static void result(char id[64],int code){
-    snprintf(id,64,"LMI39DS%02dU%dE%03dK%02dF%08XH%dR%03dC%d",code,shell_ok,mount_errno,reason,incompat,host_present,control,crc32c);
+    snprintf(id,64,"LMI39ES%02dU%dE%03dK%02dF%08XH%dR%03dC%d",code,shell_ok,mount_errno,reason,incompat,host_present,control,crc32c);
 }
 static int ubuntu(void);
 static void notify(int code) {

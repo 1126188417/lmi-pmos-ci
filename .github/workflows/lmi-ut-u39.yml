@@ -18,8 +18,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18057961141/zip" > components.zip
-          echo "fa08315594e27d2ba04a21337ee2f4b4dd719f3581f06f3ed367a81dc692b2b0  components.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18063362591/zip" > components.zip
+          echo "bc17e7eb0798c2a35b7f5ea108aa167f7f680da50fafde69019a5b2bbcd9d48e  components.zip" | sha256sum -c -
           unzip -q components.zip
           sha256sum -c SHA256SUMS
       - name: Build RAM-only Ubuntu shell probe, no Halium init
@@ -33,7 +33,7 @@ jobs:
         run: bash ut/u39/vm.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: lmi-u39d-RAM-probe-NO-FLASH
+          name: lmi-u39e-RAM-probe-NO-FLASH
           path: out/
           retention-days: 7
           if-no-files-found: error

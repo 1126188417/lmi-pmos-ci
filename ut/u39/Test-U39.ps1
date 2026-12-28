@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $fb = Join-Path $PSScriptRoot 'fastboot.exe'
 if (!(Test-Path $fb -PathType Leaf)) { $fb = Join-Path $HOME 'fastboot.exe' }
 if (!(Test-Path $fb -PathType Leaf)) { $fb = (Get-Command fastboot.exe -CommandType Application).Source }
-$img = Join-Path $PSScriptRoot 'lmi-u39d-ram-probe.img'
+$img = Join-Path $PSScriptRoot 'lmi-u39e-ram-probe.img'
 if ((Get-FileHash $img -Algorithm SHA256).Hash -ne '@HASH@') { throw 'STOP image mismatch' }
 function Read-FastbootInfo([string]$Arguments) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -31,7 +31,7 @@ $end = (Get-Date).AddSeconds(150)
 while ((Get-Date) -lt $end) {
     $ids = (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue).InstanceId
     foreach ($id in $ids) {
-        if ($id -match '^USB\\VID_1D6B&PID_0104\\(LMI39DS[0-9]{2}U[01]E[0-9]{3}K[0-9]{2}F[0-9A-F]{8}H[01]R[0-9]{3}C[012])$') {
+        if ($id -match '^USB\\VID_1D6B&PID_0104\\(LMI39ES[0-9]{2}U[01]E[0-9]{3}K[0-9]{2}F[0-9A-F]{8}H[01]R[0-9]{3}C[012])$') {
             Write-Host "USB RESULT $($Matches[1]) - wait for normal reboot"
             return
         }
