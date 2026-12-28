@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sizes={}
     for src in ('kona.dtb','kona-v2.dtb','kona-v2.1.dtb'):
         run(['fdtoverlay','-i',src,'-o',dtb,'lmi-sm8250-overlay.dtbo'],check=True)
-        run(['mkbootimg','--kernel','Image','--ramdisk','initrd','--dtb',dtb,
+        run(['python3','packer/mkbootimg.py','--kernel','Image','--ramdisk','initrd','--dtb',dtb,
              '--pagesize','4096','--header_version','2','--base','0x00000000',
              '--cmdline','console=tty0','--output',image],check=True)
         data=image.read_bytes()
