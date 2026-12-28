@@ -46,7 +46,7 @@ static int start(void){
            mount("cgroup2","/view/sys/fs/cgroup","cgroup2",MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL)||
            mount("devpts","/view/dev/pts","devpts",MS_NOSUID|MS_NOEXEC,"newinstance,ptmxmode=0666,mode=620")){perror("U5 mounts");_exit(56);}
         if(chroot("/view")||chdir("/")||prctl(PR_CAPBSET_DROP,CAP_MKNOD,0,0,0))_exit(57);
-        symlink("pts/ptmx","/dev/ptmx");
+        if(symlink("pts/ptmx","/dev/ptmx"))_exit(57);
         char *env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","container=u5","SYSTEMD_UNIT_PATH=/run/u5","SYSTEMD_GENERATOR_PATH=/dev/null","SYSTEMD_ENVIRONMENT_GENERATOR_PATH=/dev/null","SYSTEMD_LOG_TARGET=console","SYSTEMD_LOG_LEVEL=info","LC_ALL=C",NULL};
         execle("/usr/lib/systemd/systemd","systemd","--system","--unit=default.target","--log-target=console",(char*)NULL,env);
         _exit(58);
