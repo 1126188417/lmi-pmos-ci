@@ -33,7 +33,7 @@ jobs:
         run: bash ut/u39/vm.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: lmi-u39-RAM-probe-NO-FLASH
+          name: lmi-u39b-RAM-probe-NO-FLASH
           path: out/
           retention-days: 7
           if-no-files-found: error

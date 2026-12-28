@@ -55,7 +55,7 @@ static void notify(int code) {
        mkdir("strings/0x409",0700) || !put("strings/0x409/serialnumber",id) ||
        !put("strings/0x409/product",id) || !put("strings/0x409/manufacturer","Linux") ||
        mkdir("configs/c.1",0700) || mkdir("functions/ncm.usb0",0700) ||
-       symlink("../../functions/ncm.usb0","configs/c.1/ncm.usb0")) return;
+       symlink("/sys/kernel/config/usb_gadget/u39/functions/ncm.usb0","configs/c.1/ncm.usb0")) return;
     for(int n=0;n<12;n++){
         DIR *d=opendir("/sys/class/udc");
         if(d){

@@ -30,14 +30,14 @@ fdtget -tx kona-v2.1.dtb / qcom,msm-id | grep -x '164 20001'
 fdtget -tx lmi-sm8250-overlay.dtbo / qcom,board-id | grep -x '25 0'
 gzip -n -9 -c Image >Image.gz
 cat Image.gz lmi.dtb >kernel
-python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --header_version 2 --pagesize 4096 --base 0 --kernel_offset 0x8000 --ramdisk_offset 0x1000000 --tags_offset 0x100 --dtb_offset 0x1f00000 --cmdline 'console=tty0 panic=12 androidboot.hardware=qcom' --output out/lmi-u39-ram-probe.img
+python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --header_version 2 --pagesize 4096 --base 0 --kernel_offset 0x8000 --ramdisk_offset 0x8000000 --tags_offset 0x100 --dtb_offset 0x9000000 --cmdline 'console=tty0 panic=12 androidboot.hardware=qcom' --output out/lmi-u39b-ram-probe.img
 python3 - <<'PY'
 from pathlib import Path
 import struct,zlib,gzip
-b=Path('out/lmi-u39-ram-probe.img').read_bytes()
+b=Path('out/lmi-u39b-ram-probe.img').read_bytes()
 assert len(b)<134217728 and b[:8]==b'ANDROID!'
 assert struct.unpack_from('<II',b,36)==(4096,2)
-assert [struct.unpack_from('<I',b,i)[0] for i in [12,20,32,1652]]==[32768,16777216,256,32505856]
+assert [struct.unpack_from('<I',b,i)[0] for i in [12,20,32,1652]]==[32768,134217728,256,150994944]
 o=4096
 for pos,file in [(8,'kernel'),(16,'ram.gz'),(1648,'lmi.dtb')]:
     s=struct.unpack_from('<I',b,pos)[0]
@@ -45,9 +45,20 @@ for pos,file in [(8,'kernel'),(16,'ram.gz'),(1648,'lmi.dtb')]:
     print(file,s)
     o+=(s+4095)//4096*4096
 assert o==len(b)
+image=Path('Image').read_bytes()
+offset,span=struct.unpack_from('<QQ',image,8)
+assert image[56:60]==b'ARM\x64' and span>0
+assert 32768+max(len(image),span,Path('kernel').stat().st_size)+offset<134217728
+assert 134217728+Path('ram.gz').stat().st_size<150994944
+assert 150994944+Path('lmi.dtb').stat().st_size<167772160
+print("layout check",len(b),len(image),offset,span)
+
 z=zlib.decompressobj(31)
 assert z.decompress(Path('kernel').read_bytes())==Path('Image').read_bytes()
 assert z.unused_data==Path('lmi.dtb').read_bytes()
 assert gzip.decompress(Path('ram.gz').read_bytes()).startswith(b'070701')
 PY
 (cd out && sha256sum *.img | tee SHA256SUMS)
+hash=$(sha256sum out/lmi-u39b-ram-probe.img | cut -d' ' -f1)
+sed "s/@HASH@/$hash/" ut/u39/Test-U39.ps1 >out/Test-U39.ps1
+pwsh -NoProfile -Command '[void][scriptblock]::Create((Get-Content -Raw out/Test-U39.ps1))'
