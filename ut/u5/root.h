@@ -44,6 +44,7 @@ static int trial(int ctl){
     }
     if(mount("tmpfs","/ram","tmpfs",MS_NODEV|MS_NOSUID,"size=768M")||
        !directory("/ram/u")||!directory("/ram/w")) return 39;
+    if(chmod("/ram/u",0755))return 39;
     const char *root="/lower";
     if(!mount("overlay","/view","overlay",MS_NODEV|MS_NOSUID,
        "lowerdir=/lower,upperdir=/ram/u,workdir=/ram/w")){

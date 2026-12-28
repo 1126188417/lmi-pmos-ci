@@ -44,12 +44,14 @@ run(){
     timeout 610 qemu-system-aarch64 -M virt -cpu max -m 1536 -smp 2 -nographic -no-reboot \
       -kernel kroot/boot/vmlinuz-* -initrd test.gz -append 'console=ttyAMA0 rdinit=/loader panic=2' \
       -device virtio-scsi-pci,id=bus0 -drive if=none,id=d0,file=mock.raw,format=raw,readonly=on \
-      -device scsi-hd,drive=d0,bus=bus0.0,logical_block_size=4096,physical_block_size=4096 >"$1" 2>&1 || { tail -45 "$1"; exit 1; }
-    tail -45 "$1"
+      -device scsi-hd,drive=d0,bus=bus0.0,logical_block_size=4096,physical_block_size=4096 >"$1" 2>&1 || { tail -65 "$1"; exit 1; }
+    tail -65 "$1"
     grep -F "$2" "$1"
 }
 run valid.log U5_DBUS_OK
 grep -F U5_TRY_LOMIRI valid.log
+grep -F U5_SESSION_OK valid.log
+if grep -Eq "U5_LOMIRI_EXIT 12[67]|error while loading shared libraries|failed to exec" valid.log; then exit 1; fi
 grep -E "LMIT5S6[23]V1O1U1" valid.log
 grep -F U4_NOBLE_EXEC_OK valid.log
 grep -F 'systemd 255' valid.log || grep -E 'systemd [0-9]+' valid.log
