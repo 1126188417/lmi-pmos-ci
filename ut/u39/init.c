@@ -12,6 +12,8 @@
 #include <fcntl.h>
 #include <dirent.h>
 #include <errno.h>
+#include <sys/klog.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -45,12 +47,40 @@ static int put(const char *p,const char *v) {
     close(fd);
     return n==(ssize_t)strlen(v);
 }
+// Only transmit fixed numeric fields, never log text or filesystem identifiers.
+static int shell_ok, mount_errno, reason;
+static uint32_t incompat;
+static int ext4_hint(void) {
+    static char logbuf[262145];
+    int n=klogctl(3,logbuf,sizeof(logbuf)-1);
+    if(n<=0) return 99;
+    logbuf[n]=0;
+    static const char *const hints[]={
+        "unsupported optional features","mount option","crc32c","checksum",
+        "blocksize","block size","bad geometry","journal","unicode","encoding",
+        "group descriptors","descriptor size","inode size","quota","encryption",
+        "failed to load","I/O error","superblock","hash","orphan","casefold","feature"
+    };
+    int best=98;
+    char *save=NULL;
+    for(char *line=strtok_r(logbuf,"\n",&save);line;line=strtok_r(NULL,"\n",&save)){
+        if(!strstr(line,"loop0p2")) continue;
+        if(best==98) best=97;
+        for(size_t i=0;i<sizeof(hints)/sizeof(hints[0]);i++)
+            if((int)i+1<best && strcasestr(line,hints[i])) best=(int)i+1;
+    }
+    return best;
+}
+static void result(char id[64],int code){
+    snprintf(id,64,"LMI39CS%02dU%dE%03dK%02dF%08X",code,shell_ok,mount_errno,reason,incompat);
+}
+static int ubuntu(void);
 static void notify(int code) {
     // NCM function only. No storage, shell, IP configuration or ADB.
     if(mount("configfs","/sys/kernel/config","configfs",0,NULL)) return;
     if(chdir("/sys/kernel/config/usb_gadget") || mkdir("u39",0700) || chdir("u39")) return;
-    char id[32];
-    snprintf(id,sizeof id,"LMI39S%02d",code);
+    char id[64];
+    result(id,code);
     if(!put("idVendor","0x1d6b") || !put("idProduct","0x0104") ||
        mkdir("strings/0x409",0700) || !put("strings/0x409/serialnumber",id) ||
        !put("strings/0x409/product",id) || !put("strings/0x409/manufacturer","Linux") ||
@@ -96,8 +126,17 @@ static int check(void) {
     unsigned char sb[1024];
     if(p<0 || ioctl(p,BLKROGET,&ro) || !ro || pread(p,sb,sizeof sb,1024)!=1024 ||
        sb[56]!=0x53 || sb[57]!=0xef || !(sb[58]&1) || (sb[58]&2) || (sb[96]&4)) return 17;
-    if(mount("/dev/loop0p2","/host","ext4",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,"noload")) return 18;
-    // Only test a known system path, then unmount before invoking the RAM shell.
+    memcpy(&incompat,sb+96,sizeof(incompat));
+    // No host mounted while running the isolated RAM shell. Device fds are CLOEXEC.
+    int rc=ubuntu();
+    if(rc) return rc;
+    shell_ok=1;
+    if(mount("/dev/loop0p2","/host","ext4",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,"noload")){
+        mount_errno=errno;
+        reason=ext4_hint();
+        return 18;
+    }
+    // Only test a known system path, then unmount.
     struct stat st;
     int ok=!lstat("/host/etc",&st) && S_ISDIR(st.st_mode);
     if(umount("/host") || !ok) return 19;
@@ -129,8 +168,7 @@ int main(void) {
     if(guard>0 && !mount("devtmpfs","/dev","devtmpfs",0,NULL) &&
        !mount("sysfs","/sys","sysfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL)){
         code=check();
-        if(!code) code=ubuntu();
-        printf("LMI39S%02d\n",code); fflush(stdout);
+        char id[64]; result(id,code); puts(id); fflush(stdout);
         notify(code);
     }
     sleep(30);

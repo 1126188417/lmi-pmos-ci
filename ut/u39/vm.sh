@@ -51,8 +51,20 @@ run(){
     tail -24 "$1"
     grep -F "$2" "$1"
 }
-run valid.log LMI39S00
+run valid.log LMI39CS00U1E000K00
 grep -F U39_UBUNTU_ARM64 valid.log
-printf 'BAD!' | dd of=mock.raw bs=1 seek=$((1048576+511705088+1024+56)) conv=notrunc status=none
-run damaged.log LMI39S17
+# Damage only the mock filesystem checksum. Preserve magic and clean state.
+python3 - <<'PYTEST'
+with open('mock.raw','r+b') as f:
+    pos=1048576+511705088+1024+1020
+    f.seek(pos)
+    old=f.read(1)[0]
+    f.seek(pos)
+    f.write(bytes([old^1]))
+PYTEST
+run checksum.log LMI39CS18U1E
+grep -Eq 'LMI39CS18U1E[0-9]{3}K04F' checksum.log
+if grep -q LMI39CS18U1E000 checksum.log; then exit 1; fi
+printf 'BAD!'  | dd of=mock.raw bs=1 seek=$((1048576+511705088+1024+56)) conv=notrunc status=none
+run damaged.log LMI39CS17U0E000K00
 if grep -q U39_UBUNTU_ARM64 damaged.log; then exit 1; fi
