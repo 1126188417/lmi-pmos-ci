@@ -25,3 +25,19 @@ assert off>1000000
 PY
 base='https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%252Fporting%252Fcommunity-ports%252Fjenkins-ci%252Fgeneric_arm64/job'
 curl -fLsS --retry 2 "${base%/job}/api/json?tree=jobs%5Bname%5D" | head -c 2000
+
+url="$base/halium-16.0/lastSuccessfulBuild"
+curl -fLsS --retry 2 "$url/artifact/halium_halium_arm64.tar.xz" -o halium.tar.xz
+sha256sum halium.tar.xz
+tar -tJf halium.tar.xz > inventory
+head -30 inventory
+grep -E '/(system|android-rootfs)\.img$' inventory >image.path
+test "$(wc -l <image.path)" -eq 1
+tar -xJOf halium.tar.xz -- "$(cat image.path)" >android-rootfs.img
+file android-rootfs.img
+sha256sum android-rootfs.img
+for prop in /system/build.prop /build.prop; do
+  debugfs -R "cat $prop" android-rootfs.img 2>/dev/null | grep -E '^ro\.(system\.)?build\.version\.(sdk|release)=' >>versions || true
+done
+cat versions
+grep -Eq '^ro\.(system\.)?build\.version\.sdk=36$' versions
