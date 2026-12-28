@@ -4,6 +4,12 @@ from urllib.request import urlopen
 from pathlib import Path
 
 HOST='https://system-image.ubports.com/'
+def canonical(name):
+    path=Path(name)
+    if path.is_absolute() or '..' in path.parts:
+        raise ValueError('unsafe archive path')
+    return path.as_posix().removeprefix('system/')
+
 def fetch(path):
     if '..' in path or not re.fullmatch(r'[A-Za-z0-9/_.+-]+',path):
         raise ValueError(path)
@@ -32,6 +38,8 @@ def select(channels):
 if __name__=='__main__':
     name,ref,idx,v,f=select(json.load(fetch('channels.json')))
     print(name,ref,v,f,flush=True)
+    if f['checksum']!='78c2886e373f30d4e71acba7265d14a7e1bea9987628220f32604d2b32e8b4db':
+        raise ValueError('pinned digest mismatch')
     target=Path(sys.argv[1])
     if not 0<f['size']<3*1024**3:
         raise ValueError('size')
@@ -48,15 +56,20 @@ if __name__=='__main__':
     with tarfile.open(target,'r|xz') as archive:
         for number,m in enumerate(archive):
             if number<10 or m.size>150000000: print(m.name,m.size)
-            p=m.name.removeprefix('./').lstrip('/').removeprefix('system/')
-            if '..' in Path(m.name).parts:
-                raise ValueError('path traversal')
+            p=canonical(m.name)
+
             if not m.isfile(): continue
             if p in ('usr/bin/bash','bin/bash','usr/lib/systemd/systemd','lib/systemd/systemd'):
                 head=archive.extractfile(m).read(20)
                 if head[:6]==b'\x7fELF\x02\x01' and head[18:20]==b'\xb7\x00':
                     found.add('arm64')
-            if p in ('usr/bin/lomiri','usr/bin/lomiri-session','usr/bin/lomiri-launch'): found.add('lomiri')
+            if p.startswith('usr/bin/lomiri'): print(p)
+            if p in ('usr/bin/lomiri','usr/libexec/lomiri/lomiri','usr/share/wayland-sessions/lomiri.desktop'): found.add('lomiri')
+            if p=='var/lib/dpkg/status':
+                for pkg in archive.extractfile(m).read(64000000).split(b'\n\n'):
+                    if pkg.startswith(b'Package: lomiri\n') and b'Status: install ok installed' in pkg:
+                        found.add('lomiri')
+                        print(pkg[:220])
             if p in ('usr/lib/os-release','etc/os-release'):
                 data=archive.extractfile(m).read(8192)
                 print(data[:250])
