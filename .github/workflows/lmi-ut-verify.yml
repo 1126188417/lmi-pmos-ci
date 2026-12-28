@@ -1,0 +1,30 @@
+name: LMI Ubuntu Touch U2+U3 independent component review
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u23/verify.py', '.github/workflows/lmi-ut-verify.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact component archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18032752520/zip" >kernel.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18031847942/zip" >rootfs.zip
+          echo b3b011521c9019bd4450fe7fdec9bfa687394f6d4fdc4d9979ed2f62cbf0c062 > kernel.sha256
+          echo 87be3e299ae80cdc2a732e9d515e1caaf988e83f6c810c2c4b5d04daf3e98a09 > rootfs.sha256
+      - name: Verify ARM64 kernel, Ubuntu metadata and three DT merges
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler
+          python3 ut/u23/test_probe.py
+          python3 ut/u23/verify.py
