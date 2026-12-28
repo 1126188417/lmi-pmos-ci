@@ -1,0 +1,39 @@
+name: LMI U3.8 and U3.9 ARM64 read-only RAM probe
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u39/**','.github/workflows/lmi-ut-u39.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned kernel output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18057961141/zip" > components.zip
+          echo "fa08315594e27d2ba04a21337ee2f4b4dd719f3581f06f3ed367a81dc692b2b0  components.zip" | sha256sum -c -
+          unzip -q components.zip
+          sha256sum -c SHA256SUMS
+      - name: Build RAM-only Ubuntu shell probe, no Halium init
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user qemu-system-arm debian-archive-keyring cpio gdisk
+          git clone -q --depth 1 --branch android-13.0.0_r1 https://android.googlesource.com/platform/system/tools/mkbootimg packer
+          git -C packer rev-parse HEAD
+          bash ut/u39/build.sh
+      - name: Verify ARM64 entry and failure behavior in QEMU
+        run: bash ut/u39/vm.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-u39-RAM-probe-NO-FLASH
+          path: out/
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,53 @@
+set -euo pipefail
+for sym in DEVTMPFS EXT4_FS BLK_DEV_LOOP EFI_PARTITION USB_CONFIGFS USB_CONFIGFS_NCM RD_GZIP; do grep -Fx "CONFIG_$sym=y" resolved.config; done
+gcc -Wall -Wextra -Werror -static -Os ut/u39/init.c -o native
+aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -Os -s ut/u39/init.c -o init
+mkdir -p ram/{host,dev,sys,ubuntu/usr/bin,ubuntu/lib/aarch64-linux-gnu} out
+cp init ram/
+python3 ut/u23/rootfs.py os.tar.xz
+python3 - <<'PY'
+import tarfile,pathlib
+needed={'usr/bin/bash','usr/lib/aarch64-linux-gnu/libc.so.6','usr/lib/aarch64-linux-gnu/libtinfo.so.6.4','usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1'}
+with tarfile.open('os.tar.xz','r|xz') as t:
+    for m in t:
+        p=pathlib.Path(m.name).as_posix().removeprefix('system/')
+        if 'libtinfo.so.' in p and m.isfile() and p.startswith('usr/lib/aarch64-linux-gnu/'):
+            p='usr/lib/aarch64-linux-gnu/libtinfo.so.6.4'
+        if p not in needed or not m.isfile(): continue
+        name=pathlib.Path(p).name
+        target={'bash':'usr/bin/bash','ld-linux-aarch64.so.1':'lib/ld-linux-aarch64.so.1','libtinfo.so.6.4':'lib/aarch64-linux-gnu/libtinfo.so.6'}.get(name,'lib/aarch64-linux-gnu/'+name)
+        dst=pathlib.Path('ram/ubuntu')/target
+        dst.write_bytes(t.extractfile(m).read())
+        dst.chmod(0o755)
+        needed.remove(p)
+assert not needed,needed
+PY
+qemu-aarch64 -L ram/ubuntu ram/ubuntu/usr/bin/bash --noprofile --norc -c 'echo "Ubuntu shell $BASH_VERSION"'
+sudo mknod -m600 ram/dev/console c 5 1
+(cd ram && find . | LC_ALL=C sort | cpio -o --owner=0:0 -H newc | gzip -n -9) >ram.gz
+fdtoverlay -i kona-v2.1.dtb -o lmi.dtb lmi-sm8250-overlay.dtbo
+fdtget -tx kona-v2.1.dtb / qcom,msm-id | grep -x '164 20001'
+fdtget -tx lmi-sm8250-overlay.dtbo / qcom,board-id | grep -x '25 0'
+gzip -n -9 -c Image >Image.gz
+cat Image.gz lmi.dtb >kernel
+python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --header_version 2 --pagesize 4096 --base 0 --kernel_offset 0x8000 --ramdisk_offset 0x1000000 --tags_offset 0x100 --dtb_offset 0x1f00000 --cmdline 'console=tty0 panic=12 androidboot.hardware=qcom' --output out/lmi-u39-ram-probe.img
+python3 - <<'PY'
+from pathlib import Path
+import struct,zlib,gzip
+b=Path('out/lmi-u39-ram-probe.img').read_bytes()
+assert len(b)<134217728 and b[:8]==b'ANDROID!'
+assert struct.unpack_from('<II',b,36)==(4096,2)
+assert [struct.unpack_from('<I',b,i)[0] for i in [12,20,32,1652]]==[32768,16777216,256,32505856]
+o=4096
+for pos,file in [(8,'kernel'),(16,'ram.gz'),(1648,'lmi.dtb')]:
+    s=struct.unpack_from('<I',b,pos)[0]
+    assert b[o:o+s]==Path(file).read_bytes()
+    print(file,s)
+    o+=(s+4095)//4096*4096
+assert o==len(b)
+z=zlib.decompressobj(31)
+assert z.decompress(Path('kernel').read_bytes())==Path('Image').read_bytes()
+assert z.unused_data==Path('lmi.dtb').read_bytes()
+assert gzip.decompress(Path('ram.gz').read_bytes()).startswith(b'070701')
+PY
+(cd out && sha256sum *.img | tee SHA256SUMS)
