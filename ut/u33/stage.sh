@@ -28,7 +28,7 @@ curl -fLsS --retry 2 "${base%/job}/api/json?tree=jobs%5Bname%5D" | head -c 2000
 
 url="$base/halium-16.0/lastSuccessfulBuild"
 curl -fLsS --retry 2 "$url/artifact/halium_halium_arm64.tar.xz" -o halium.tar.xz
-sha256sum halium.tar.xz
+echo "b272c1e7af943852dcda435a8a5b3f965ee4dc8c968d40456cfb338f886d33b6  halium.tar.xz" | sha256sum -c -
 tar -tJf halium.tar.xz > inventory
 head -30 inventory
 grep -E '/(system|android-rootfs)\.img$' inventory >image.path
@@ -41,3 +41,28 @@ for prop in /system/build.prop /build.prop; do
 done
 cat versions
 grep -Eq '^ro\.(system\.)?build\.version\.sdk=36$' versions
+echo '420a7f180daab8a333dd31ff5151134ef35d35259ce552d878eb3803a33e409e  android-rootfs.img' | sha256sum -c -
+mkdir -p reports tree
+python3 -u "$GITHUB_WORKSPACE/ut/u23/rootfs.py" "$PWD/os.tar.xz"
+mv rootfs.json versions reports/
+# Only extract the pinned archive to an isolated directory. No mounts, chroot or target executables.
+sudo tar --numeric-owner --same-permissions --xattrs -xJf os.tar.xz -C tree
+root="$PWD/tree/system"
+target=var/lib/lxc/android/android-rootfs.img
+test "$(realpath "$root/var/lib/lxc/android")" = "$root/var/lib/lxc/android"
+test ! -e "$root/$target"
+test ! -L "$root/$target"
+sudo install -m0644 -o root -g root android-rootfs.img "$root/$target"
+sudo du -sh "$root"
+truncate -s 4096M stage.ext4
+sudo mkfs.ext4 -q -F -b 4096 -m 0 -O ^orphan_file,^metadata_csum_seed -L UT_STAGE -d "$root" stage.ext4
+e2fsck -fn stage.ext4
+debugfs -R "dump /$target reread.img" stage.ext4
+cmp android-rootfs.img reread.img
+debugfs -R 'cat /usr/lib/os-release' stage.ext4 | grep -F VERSION_CODENAME=noble
+debugfs -R 'dump /usr/bin/bash bash.elf' stage.ext4
+readelf -h bash.elf | grep AArch64
+debugfs -R 'cat /var/lib/dpkg/status' stage.ext4 | grep -Fx 'Package: lomiri'
+sha256sum stage.ext4 initrd android-rootfs.img os.tar.xz | tee reports/SHA256SUMS
+dumpe2fs -h stage.ext4 >reports/ext4.txt
+echo 'OFFLINE ONLY: generic userspace staging image, no lmi-specific boot or mount plan. No installation.' >reports/STATUS

@@ -14,3 +14,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash ut/u33/stage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: u33-offline-ext4-evidence
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: error
