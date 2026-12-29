@@ -5,17 +5,25 @@ static int ipc_mask,ipc_errno,child_status,log_hint;
 static int connect_ipc(void){
     static const char *names[]={"binder","hwbinder","vndbinder"};
     const char *base="/ipc";
-    if(mkdir(base,0700)||mount("binder",base,"binder",MS_NOSUID|MS_NOEXEC,NULL))return 0;
-    int ctl=open("/ipc/binder-control",O_RDWR|O_NOFOLLOW|O_CLOEXEC);
-    if(ctl<0)return 0;
+    int ctl=-1;
+    if(mkdir(base,0700))return 0;
+    if(mount("binder",base,"binder",MS_NOSUID|MS_NOEXEC,NULL)){
+        if(errno!=ENODEV)return 0;
+        base="/dev";
+        puts("U7_IPC_LEGACY");
+    }else{
+        ctl=open("/ipc/binder-control",O_RDWR|O_NOFOLLOW|O_CLOEXEC);
+        if(ctl<0)return 0;
+        puts("U7_IPC_BINDERFS");
+    }
     dev_t seen[3]={0};
     for(unsigned i=0;i<3;i++){
         char from[64],to[64];
-        snprintf(from,sizeof from,"/ipc/%s",names[i]);
+        snprintf(from,sizeof from,"%s/%s",base,names[i]);
         snprintf(to,sizeof to,"/view/dev/%s",names[i]);
         struct stat st;
         if(lstat(from,&st)){
-            if(errno!=ENOENT)return 0;
+            if(ctl<0||errno!=ENOENT)return 0;
             struct binderfs_device req={0};
             strcpy(req.name,names[i]);
             if(ioctl(ctl,BINDER_CTL_ADD,&req)||lstat(from,&st))return 0;
@@ -35,7 +43,7 @@ static int connect_ipc(void){
         if(v.protocol_version!=BINDER_CURRENT_PROTOCOL_VERSION){errno=EPROTO;return 0;}
         ipc_mask|=1<<i;
     }
-    close(ctl);
+    if(ctl>=0)close(ctl);
     return 1;
 }
 // Internal log remains on tmpfs. Only a fixed category leaves the device.

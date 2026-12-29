@@ -6,6 +6,7 @@ apt-get "${aptopts[@]}" download "$pkg"
 dpkg-deb -x linux-image-*.deb kroot
 version=$(basename kroot/lib/modules/*)
 depmod -b kroot "$version"
+grep 'ANDROID_BINDER' kroot/boot/config-* || true
 binder_mod=()
 if modinfo -b kroot -k "$version" binder_linux >/dev/null 2>&1; then binder_mod=(binder_linux); fi
 for m in virtio_mmio virtio_pci virtio_scsi scsi_mod sd_mod loop ext4 overlay virtio_gpu "${binder_mod[@]}"; do
@@ -14,6 +15,7 @@ done | awk '!s[$0]++' >modulelist
 i=0
 while read -r f; do
   echo "$i $f"
+  if [[ "$f" = *binder_linux.ko* ]]; then echo "$i" >vm/binder-index; fi
   case "$f" in
     *.xz) xzcat "$f";;
     *.zst) zstdcat "$f";;
@@ -21,7 +23,7 @@ while read -r f; do
   esac >vm/modules/$i
   i=$((i+1))
 done <modulelist
-aarch64-linux-gnu-gcc -Os -static -s ut/u39/loader.c -o vm/loader
+aarch64-linux-gnu-gcc -Os -static -s ut/u7/loader.c -o vm/loader
 (cd vm && find . | cpio -o -H newc --owner=0:0) >loader.cpio
 gzip -dc ram.gz >payload.cpio
 cat loader.cpio payload.cpio | gzip -n >test.gz
@@ -51,11 +53,12 @@ run(){
     grep -F "$2" "$1"
 }
 run valid.log U7_DBUS_OK
+grep -Ei 'binder|finit_module|U7_IPC' valid.log | tail -15
 grep -F U7_TRY_LOMIRI valid.log
 grep -F U7_SESSION_OK valid.log
 grep -F "U7_ANDROID=6 VENDOR=0" valid.log
 grep -F U7_BINDER= valid.log
-if [[ ${#binder_mod[@]} -gt 0 ]] || grep -q "^CONFIG_ANDROID_BINDERFS=y" kroot/boot/config-*; then grep -F "U7_BINDER=7 errno=0" valid.log; fi
+grep -F "U7_BINDER=7 errno=0" valid.log
 grep -F "mirserver: Starting" valid.log
 if grep -Eq "U7_LOMIRI_EXIT 12[67]|error while loading shared libraries|failed to exec" valid.log; then exit 1; fi
 grep -E "LMIT7S6[23]V1O1U1" valid.log
