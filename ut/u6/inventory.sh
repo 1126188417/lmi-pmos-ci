@@ -21,3 +21,19 @@ a 'cat /system/etc/init/init.halium.rc'
 a 'dump /system/bin/init android-init'
 file android-init
 strings android-init | grep -Ei 'second_stage|halium|lxc|first_stage' | cut -c1-140 | head -40 || :
+echo DETAIL6
+u 'cat /usr/libexec/lxc-android-config/mount-apexes.py'
+for p in com.android.runtime com.android.i18n; do
+ a "dump /system/apex/$p.apex $p.zip"
+ python3 - "$p.zip" <<'PY'
+import sys,zipfile,struct
+with zipfile.ZipFile(sys.argv[1]) as z:
+ i=z.getinfo('apex_payload.img')
+ with open(sys.argv[1],'rb') as f:
+  f.seek(i.header_offset+26)
+  o=i.header_offset+30+sum(struct.unpack('<HH',f.read(4)))
+ print('PAYLOAD',sys.argv[1],o,i.file_size,i.compress_type,z.read(i)[1080:1082].hex())
+PY
+done
+grep -E "CONFIG_(EROFS|SECURITY_SELINUX|DRM|CGROUP_DEVICE)=" resolved.config || true
+a 'cat /system/etc/prop.halium' | head -25 || :
