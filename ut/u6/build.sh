@@ -1,4 +1,6 @@
 set -euo pipefail
+gcc -Wall -Wextra -Werror -Os ut/u6/lptest.c -lcrypto -o test-lp
+python3 ut/u6/lptest.py
 echo "0634848589e9e459d7724b110f2a60913a425ad23aad90d819c5cd0921e2ecb6  Image" | sha256sum -c -
 grep -Fq "+LSM_HOOK(int, -ENOPARAM, fs_context_parse_param," u39e-param.patch
 grep -Fx CONFIG_BPF_LSM=y resolved.config

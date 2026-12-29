@@ -3,7 +3,6 @@
 #include <sched.h>
 #include <sys/prctl.h>
 #include <linux/capability.h>
-#include "hal.h"
 static int gpu,fb;
 static int node(const char *name){
     char from[192],to[200]; struct stat st;
@@ -12,6 +11,7 @@ static int node(const char *name){
     if(lstat(from,&st)||!S_ISCHR(st.st_mode))return 0;
     return !mknod(to,S_IFCHR|0600,st.st_rdev);
 }
+#include "hal.h"
 static int writefile(const char *path,const char *data){
     int f=open(path,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0644);
     if(f<0)return 0;
