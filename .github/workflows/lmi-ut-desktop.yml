@@ -16,7 +16,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for id in 52446254935 52446791217 52447442247; do
+          for id in 52446254935 52446791217 52447442247 52449470672; do
             state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)
             if [[ "$state" == in_progress || "$state" == queued ]]; then
               gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
