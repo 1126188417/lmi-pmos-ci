@@ -5,10 +5,12 @@ mkdir -p out/{install,recovery,reports}
 out="$PWD/out"
 mkdir -p "$RUNNER_TEMP/lmi-d1"
 cd "$RUNNER_TEMP/lmi-d1"
+stage=${1:-all}
 fetch_artifact() {
     gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$2"
     printf '%s  %s\n' "$3" "$2" | sha256sum -c -
 }
+if [[ "$stage" == inputs || "$stage" == all ]]; then
 fetch_artifact 18063362591 components.zip bc17e7eb0798c2a35b7f5ea108aa167f7f680da50fafde69019a5b2bbcd9d48e
 unzip -q components.zip -d components
 (cd components && sha256sum -c SHA256SUMS)
@@ -22,20 +24,24 @@ mv lmi-u4.ext4 ubuntu.img
 truncate -s 6G ubuntu.img
 e2fsck -fy ubuntu.img
 resize2fs ubuntu.img
-mkdir root
-sudo mount -o loop ubuntu.img root
-trap 'sudo umount "$PWD/root" 2>/dev/null || true' EXIT
-root="$PWD/root"
-
 # Stage all generic adaptation files, not just its Android image.
 base='https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%252Fporting%252Fcommunity-ports%252Fjenkins-ci%252Fgeneric_arm64/job'
-curl -fLsS --retry 2 "$base/halium-16.0/lastSuccessfulBuild/artifact/halium_halium_arm64.tar.xz" -o halium.tar.xz
+curl -fLsS --connect-timeout 30 --max-time 300 --retry 1 "$base/halium-16.0/lastSuccessfulBuild/artifact/halium_halium_arm64.tar.xz" -o halium.tar.xz
 echo 'b272c1e7af943852dcda435a8a5b3f965ee4dc8c968d40456cfb338f886d33b6  halium.tar.xz' | sha256sum -c -
 tar -tJf halium.tar.xz | tee "$out/reports/halium-files.txt" | head -70 || true
 mkdir generic
 sudo tar --numeric-owner --same-permissions -xJf halium.tar.xz -C generic
 test -d generic/system
+fi
+
+if [[ "$stage" == root || "$stage" == all ]]; then
+mkdir root
+sudo mount -o loop ubuntu.img root
+trap 'sudo umount "$PWD/root" 2>/dev/null || true' EXIT
+root="$PWD/root"
 sudo cp -a generic/system/. "$root/"
+sudo rm -rf generic
+rm halium.tar.xz components.zip
 if [ -f "$root/var/lib/lxc/android/system.img" ]; then
     sudo mv "$root/var/lib/lxc/android/system.img" "$root/var/lib/lxc/android/android-rootfs.img"
 fi
@@ -91,7 +97,9 @@ sync
 sudo umount "$root"
 trap - EXIT
 e2fsck -fn ubuntu.img
+fi
 
+if [[ "$stage" == images || "$stage" == all ]]; then
 # Standard Halium legacy layout: ubuntu.img inside a real userdata ext4 filesystem.
 mkdir userdata
 mv ubuntu.img userdata/
@@ -102,10 +110,9 @@ debugfs -R 'stat /ubuntu.img' userdata.raw | tee "$out/reports/userdata-root.txt
 img2simg userdata.raw "$out/install/userdata.img"
 simg2img "$out/install/userdata.img" userdata-check.raw
 cmp userdata.raw userdata-check.raw
-rm userdata-check.raw
-rm userdata.raw
+rm userdata-check.raw userdata.raw userdata/ubuntu.img
 
-curl -fLsS --retry 2 https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-arm64 -o initrd
+curl -fLsS --connect-timeout 30 --max-time 180 --retry 1 https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-arm64 -o initrd
 echo 'da1073d025e3ffca88b70463841509260e364771ce0733ed76a0b6eaf7eedc8e  initrd' | sha256sum -c -
 mkdir ram
 (cd ram && gzip -dc ../initrd | sudo cpio -id --quiet)
@@ -126,22 +133,32 @@ python3 packer/mkbootimg.py --kernel kernel --ramdisk ram.gz --dtb lmi.dtb --hea
     --cmdline 'console=tty0 androidboot.hardware=qcom datapart=/dev/sda34' --output "$out/install/boot.img"
 test "$(stat -c%s "$out/install/boot.img")" -lt 134217728
 python3 "$src/ut/desktop/verify.py" "$out/install" "$PWD" | tee "$out/reports/image-checks.txt"
+cp "$src/ut/desktop/Flash-LMI.ps1" "$out/install/"
+cp "$src/ut/desktop/README.zh-CN.md" "$out/install/README.zh-CN.md"
+(cd "$out/install" && sha256sum boot.img userdata.img Flash-LMI.ps1 README.zh-CN.md > SHA256SUMS)
+fi
 
+if [[ "$stage" == recovery || "$stage" == all ]]; then
 # Include a separate, paired B19 recovery package so restoration works offline.
 fetch_artifact 17818504724 b19.zip 40334f7ea4512c7f922c45cc2610b1523b0c9d5f5e0d0ede4bf37a0639563efc
 unzip -q b19.zip -d b19
 (cd b19 && sha256sum -c SHA256SUMS.txt)
 cp b19/boot-xiaomi-lmi.img "$out/recovery/boot.img"
-pigz -dc b19/rootfs-xiaomi-lmi.img.gz > b19.raw
+pigz -dc b19/rootfs-xiaomi-lmi.img.gz | dd of=b19.payload bs=4M conv=sparse status=none
+rm b19.zip b19/rootfs-xiaomi-lmi.img.gz
+if python3 -c 'import sys;sys.exit(open("b19.payload","rb").read(4)!=bytes.fromhex("3aff26ed"))'; then
+    simg2img b19.payload b19.raw
+    rm b19.payload
+else
+    mv b19.payload b19.raw
+fi
 img2simg b19.raw "$out/recovery/userdata.img"
 simg2img "$out/recovery/userdata.img" recovery-check.raw
 cmp b19.raw recovery-check.raw
 rm recovery-check.raw b19.raw
-cp "$src/ut/desktop/Flash-LMI.ps1" "$out/install/"
 cp "$src/ut/desktop/Flash-LMI.ps1" "$out/recovery/Restore-B19.ps1"
-cp "$src/ut/desktop/README.zh-CN.md" "$out/install/README.zh-CN.md"
 cp "$src/ut/desktop/RECOVERY.zh-CN.md" "$out/recovery/README.zh-CN.md"
-(cd "$out/install" && sha256sum boot.img userdata.img Flash-LMI.ps1 README.zh-CN.md > SHA256SUMS)
 (cd "$out/recovery" && sha256sum boot.img userdata.img Restore-B19.ps1 README.zh-CN.md > SHA256SUMS)
 printf '%s\n' 'D1: standard Halium boot and persistent Noble rootfs. Packaging verified; lmi desktop/touch hardware test pending.' > "$out/reports/STATUS.txt"
+fi
 du -h "$out"/*/*

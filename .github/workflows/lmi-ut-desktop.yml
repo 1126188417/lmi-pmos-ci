@@ -18,10 +18,18 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends device-tree-compiler cpio e2fsprogs android-sdk-libsparse-utils pigz qemu-user-static binfmt-support gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-      - name: Assemble standard Halium boot, persistent Ubuntu Touch and B19 recovery
+      - name: Fetch pinned kernel, Noble and complete Halium adaptation
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ut/desktop/build.sh
+        run: bash ut/desktop/build.sh inputs
+      - name: Configure normal Android and Lomiri startup
+        run: bash ut/desktop/build.sh root
+      - name: Pack and verify boot and sparse userdata
+        run: bash ut/desktop/build.sh images
+      - name: Prepare and verify paired offline B19 recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ut/desktop/build.sh recovery
       - uses: actions/upload-artifact@v4
         with:
           name: lmi-ubuntu-touch-D1-install
