@@ -46,4 +46,4 @@ deviceinfo_flash_sparse="true"
 deviceinfo_rootfs_image_sector_size="4096"
 
 # Support super partition flashing
-deviceinfo_super_partitions="/dev/sda36 /dev/sda36"
+deviceinfo_super_partitions="/dev/sda34 /dev/sda34"
