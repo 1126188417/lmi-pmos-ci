@@ -11,3 +11,13 @@ u 'cat /usr/lib/systemd/system/lxc-android-config.service'
 a(){ debugfs -R "$1" a.img 2>/dev/null; }
 for p in / /system /system/etc/init /system/lib64 /system/bin /apex /system/apex; do echo "$p"; a "ls $p" | sed -E 's/[0-9]+ +\([0-9]+\) +//g'; done
 a 'cat /system/etc/init/hw/init.rc' | grep -Ei 'halium|mount_all|early-init|import|trigger|lxc' || true
+echo U6_DETAIL
+for p in /system /vendor /apex /android /linkerconfig; do u "stat $p" | grep -E 'Type:|link dest' || :; done
+for f in mount-android-system lxc-android-config-mount-apexes; do u "cat /usr/lib/systemd/system/$f.service"; done
+u 'cat /var/lib/lxc/android/mount.sh'
+u 'ls /var/lib/lxc/android/pre-start.d'
+for p in /init /system/bin/init /system/apex/com.android.runtime.apex /system/bin/linker64 /system/lib64/libc.so /vendor; do echo "$p"; a "stat $p" | grep -E 'Type:|link dest' || :; done
+a 'cat /system/etc/init/init.halium.rc'
+a 'dump /system/bin/init android-init'
+file android-init
+strings android-init | grep -Ei 'second_stage|halium|lxc|first_stage' | cut -c1-140 | head -40 || :
