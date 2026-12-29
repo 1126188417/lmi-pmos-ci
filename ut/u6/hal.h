@@ -1,0 +1,134 @@
+#include <sys/wait.h>
+#include "lp.h"
+#include "screen.h"
+static int panel,android_level,vendor_level,android_state,mir;
+static pid_t container_pid;
+static int tmp(const char *target){
+    return mount("tmpfs",target,"tmpfs",MS_NOSUID|MS_NODEV,"size=96M,mode=755")==0;
+}
+static int ro_image(int file,uint64_t offset,uint64_t bytes,const char *target){
+    int ctl=open("/dev/loop-control",O_RDWR|O_CLOEXEC);
+    if(ctl<0||file<0)return 0;
+    int i=ioctl(ctl,LOOP_CTL_GET_FREE,0);close(ctl);
+    if(i<2||i>15)return 0;
+    char path[40];
+    snprintf(path,sizeof path,"/dev/loop%d",i);
+    if(!ready(path))return 0;
+    int lp=open(path,O_RDWR|O_CLOEXEC),ro=0;
+    struct loop_info64 info={.lo_offset=offset,.lo_sizelimit=bytes,.lo_flags=LO_FLAGS_READ_ONLY|LO_FLAGS_AUTOCLEAR},readback;
+    if(lp<0||ioctl(lp,LOOP_SET_FD,file)||ioctl(lp,LOOP_SET_STATUS64,&info)||
+       ioctl(lp,LOOP_GET_STATUS64,&readback)||readback.lo_offset!=offset||readback.lo_sizelimit!=bytes||
+       ioctl(lp,BLKROGET,&ro)||!ro)return 0;
+    unsigned char sb[1024];
+    if(pread(lp,sb,sizeof sb,1024)!=1024||sb[56]!=0x53||sb[57]!=0xef||
+       !(sb[58]&1)||(sb[58]&2)||(sb[96]&4))return 0;
+    if(mount(path,target,"ext4",MS_RDONLY|MS_NOSUID|MS_NODEV,"noload"))return 0;
+    close(lp);close(file);return 1;
+}
+#define AROOT "/view/android"
+static int vendor(void){
+    DIR *d=opendir("/sys/class/block");
+    if(!d)return 0;
+    struct dirent *e;
+    char b[2048],path[360];
+    int fd=-1;
+    while((e=readdir(d))){
+        if(strncmp(e->d_name,"sd",2))continue;
+        snprintf(path,sizeof path,"/sys/class/block/%s/uevent",e->d_name);
+        if(!readval(path,b,sizeof b)||!strstr(b,"\nPARTNAME=super\n"))continue;
+        if(fd>=0)return 1;
+        snprintf(path,sizeof path,"/dev/%s",e->d_name);
+        fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    }
+    closedir(d);
+    if(fd<0)return 0;
+    uint64_t n=0;
+    if(ioctl(fd,BLKGETSIZE64,&n)||n!=9126805504ULL)return 1;
+    uint64_t offset=locate(fd);
+    if(!offset)return 2;
+    if(!ro_image(fd,offset,1441759232,AROOT "/vendor"))return 3;
+    FILE *f=fopen(AROOT "/vendor/build.prop","re");
+    if(!f)f=fopen(AROOT "/vendor/etc/build.prop","re");
+    if(!f)return 4;
+    int model=0,sdk=0;
+    while(fgets(b,sizeof b,f)){
+        b[strcspn(b,"\r\n")]=0;
+        if(!strcmp(b,"ro.product.vendor.device=lmi"))model=1;
+        if(!strcmp(b,"ro.vendor.build.version.sdk=36"))sdk=1;
+    }
+    fclose(f);
+    return model&&sdk?5:4;
+}
+static int android_mount(void){
+    int fd=open("/lower/var/lib/lxc/android/android-rootfs.img",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(!ro_image(fd,0,0,AROOT))return 0;
+    if(!tmp(AROOT "/apex"))return 1;
+    const char *names[]={"runtime","i18n"};
+    uint64_t sizes[]={12607488,37965824};
+    for(int i=0;i<2;i++){
+        char source[160],dest[160];
+        snprintf(source,sizeof source,AROOT "/system/apex/com.android.%s.apex",names[i]);
+        snprintf(dest,sizeof dest,AROOT "/apex/com.android.%s",names[i]);
+        if(mkdir(dest,0755)||!ro_image(open(source,O_RDONLY|O_NOFOLLOW|O_CLOEXEC),4096,sizes[i],dest))return i+2;
+    }
+    if(access(AROOT "/apex/com.android.runtime/bin/linker64",X_OK)||
+       access(AROOT "/system/lib64/libcutils.so",R_OK))return 4;
+    if(!tmp(AROOT "/linkerconfig")||!tmp(AROOT "/data")||!tmp(AROOT "/mnt"))return 5;
+    vendor_level=vendor();
+    return 6;
+}
+// Only curated character devices. No disk nodes, inherited disk fds, or raw storage mounts.
+// Give Android a separate PID 1 and a private, networkless mount namespace.
+static void hal_start(void){
+    android_level=android_mount();
+    printf("U6_ANDROID=%d VENDOR=%d PANEL=%d\n",android_level,vendor_level,panel);fflush(stdout);
+    if(android_level!=6||vendor_level!=5)return;
+    const char *devs[]={"binder","hwbinder","vndbinder","ion","ashmem","sync","dma_heap/system","dma_heap/system-uncached",NULL};
+    mkdir("/view/dev/dma_heap",0755);
+    for(int i=0;devs[i];i++)if(node(devs[i])){
+        char p[96];snprintf(p,sizeof p,"/view/dev/%s",devs[i]);
+        chmod(p,0666);
+    }
+    if(access("/view/dev/binder",F_OK)||access("/view/dev/hwbinder",F_OK)){android_state=1;return;}
+    mkdir("/view/dev/socket",0755);mkdir("/view/dev/__properties__",0755);
+    container_pid=fork();
+    if(container_pid<0){android_state=2;return;}
+    if(container_pid){android_state=3;sleep(12);return;}
+    if(unshare(CLONE_NEWNS|CLONE_NEWPID|CLONE_NEWUTS|CLONE_NEWIPC|CLONE_NEWNET)||
+       mount(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL))_exit(4);
+    pid_t child=fork();
+    if(child<0)_exit(4);
+    if(child){
+        int s;
+        if(waitpid(child,&s,0)<0)_exit(4);
+        _exit(WIFSIGNALED(s)?8:7);
+    }
+    if(mount("/view/dev",AROOT "/dev",NULL,MS_BIND|MS_REC,NULL)||
+       mount("proc",AROOT "/proc","proc",SAFE_FLAGS,NULL)||
+       mount("sysfs",AROOT "/sys","sysfs",SAFE_FLAGS,NULL)||
+       chroot(AROOT)||chdir("/"))_exit(5);
+    int drops[]={CAP_SYS_ADMIN,CAP_SYS_RAWIO,CAP_SYS_BOOT,CAP_MKNOD,CAP_SYS_MODULE,CAP_SYS_TIME,CAP_SYS_PTRACE,CAP_SYS_CHROOT};
+    for(size_t i=0;i<sizeof drops/sizeof *drops;i++)
+        if(prctl(PR_CAPBSET_DROP,drops[i],0,0,0))_exit(5);
+    umask(0);
+    char *env[]={"PATH=/system/bin:/vendor/bin","ANDROID_ROOT=/system","ANDROID_DATA=/data","container=lxc",NULL};
+    execle("/system/bin/init","/init",(char*)NULL,env);
+    _exit(6);
+}
+static void finish_status(void){
+    int st;
+    if(container_pid>0 && waitpid(container_pid,&st,WNOHANG)==container_pid)
+        android_state=WIFEXITED(st)?WEXITSTATUS(st):8;
+    else if(container_pid>0&&access("/view/dev/socket/property_service",F_OK)==0)android_state=9;
+    FILE *f=fopen("/view/run/display.log","re");
+    if(!f)return;
+    char b[1024];
+    while(fgets(b,sizeof b,f)){
+        if(strstr(b,"mirserver: Starting")&&mir==0)mir=1;
+        if(strstr(b,"libcutils.so")&&strstr(b,"not found"))mir=2;
+        if(strstr(b,"Support priority: 0")&&mir!=2)mir=3;
+        if(strstr(b,"Exception while creating graphics platform")&&mir<2)mir=4;
+        if(strstr(b,"Listening on")||strstr(b,"Display configuration"))mir=5;
+    }
+    fclose(f);
+}

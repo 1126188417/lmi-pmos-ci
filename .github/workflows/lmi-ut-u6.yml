@@ -1,0 +1,41 @@
+name: LMI U6 file-backed Noble trial and VM
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/u6/**','!ut/u6/inventory.sh','.github/workflows/lmi-ut-u6.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned kernel output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18063362591/zip" > components.zip
+          echo "bc17e7eb0798c2a35b7f5ea108aa167f7f680da50fafde69019a5b2bbcd9d48e  components.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18066780537/zip" > root.zip
+          echo "2ee6511aa373c1310bb07871f1de071ee7762a662c9b642f71bde604f566fe91  root.zip" | sha256sum -c -
+          unzip -q root.zip lmi-u4.ext4.gz ROOT.sha256 PACK.sha256
+          rm root.zip
+          unzip -q components.zip
+          sha256sum -c SHA256SUMS
+      - name: Boot private systemd and attempt Lomiri in ARM64 VM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user qemu-system-arm debian-archive-keyring cpio gdisk
+          git clone -q --depth 1 --branch android-13.0.0_r1 https://android.googlesource.com/platform/system/tools/mkbootimg packer
+          git -C packer rev-parse HEAD
+          bash ut/u6/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-u6-TRIAL-NO-FLASH
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
