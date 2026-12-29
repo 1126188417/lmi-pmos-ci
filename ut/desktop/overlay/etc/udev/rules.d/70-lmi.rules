@@ -1,0 +1,7 @@
+SUBSYSTEM=="input", KERNEL=="event*", GROUP="input", MODE="0660"
+SUBSYSTEM=="drm", GROUP="video", MODE="0660"
+KERNEL=="kgsl-3d0", GROUP="video", MODE="0660"
+KERNEL=="ion", GROUP="video", MODE="0660"
+KERNEL=="ashmem", MODE="0666"
+KERNEL=="dma_heap", GROUP="video", MODE="0660"
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

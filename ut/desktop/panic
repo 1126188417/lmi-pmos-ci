@@ -1,0 +1,3 @@
+#!/bin/sh
+case "$1" in prereqs) exit 0;; esac
+printf '\nUbuntu Touch lmi D1: early boot failed.\n%s\nHold Power + Volume Down to return to FASTBOOT.\n' "$REASON" >/dev/console

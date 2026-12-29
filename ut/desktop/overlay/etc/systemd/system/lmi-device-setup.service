@@ -1,0 +1,12 @@
+[Unit]
+Description=Redmi K30 Pro Binder interfaces
+After=systemd-udev-trigger.service
+Before=lxc-android-config.service lxc@android.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lmi-binder
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

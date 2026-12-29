@@ -1,0 +1,45 @@
+name: LMI Ubuntu Touch D1 installable desktop images
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/desktop/**', '.github/workflows/lmi-ut-desktop.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends device-tree-compiler cpio e2fsprogs android-sdk-libsparse-utils pigz qemu-user-static binfmt-support gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+      - name: Assemble standard Halium boot, persistent Ubuntu Touch and B19 recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ut/desktop/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-ubuntu-touch-D1-install
+          path: out/install/
+          retention-days: 14
+          compression-level: 6
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-B19-recovery-for-D1
+          path: out/recovery/
+          retention-days: 14
+          compression-level: 6
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lmi-D1-build-report
+          path: out/reports/
+          retention-days: 14
+          if-no-files-found: ignore

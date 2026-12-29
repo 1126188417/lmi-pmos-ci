@@ -1,0 +1,7 @@
+lmi:
+  PrettyName: Redmi K30 Pro / POCO F2 Pro
+  DeviceType: phone
+  GridUnit: 24
+  WebkitDpr: 3
+  PrimaryOrientation: Portrait
+  supportsRebootToRecovery: false
