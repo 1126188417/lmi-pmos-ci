@@ -95,9 +95,11 @@ e2fsck -fn ubuntu.img
 fi
 
 if [[ "$stage" == images || "$stage" == all ]]; then
+release=$(cat components/release.txt)
 # Standard Halium legacy layout: ubuntu.img inside a real userdata ext4 filesystem.
 mkdir userdata
 mv ubuntu.img userdata/
+sudo chown 0:0 userdata userdata/ubuntu.img
 truncate -s 8G userdata.raw
 mkfs.ext4 -q -F -b 4096 -m 0 -O ^orphan_file,^metadata_csum_seed -L UT_USERDATA -d userdata userdata.raw
 e2fsck -fn userdata.raw
