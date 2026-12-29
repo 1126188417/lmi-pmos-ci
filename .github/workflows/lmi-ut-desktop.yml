@@ -23,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash ut/desktop/build.sh inputs
       - name: Configure normal Android and Lomiri startup
-        run: bash ut/desktop/build.sh root
+        run: timeout 180 bash ut/desktop/build.sh root
       - name: Pack and verify boot and sparse userdata
         run: bash ut/desktop/build.sh images
       - name: Prepare and verify paired offline B19 recovery

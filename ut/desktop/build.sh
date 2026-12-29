@@ -67,15 +67,10 @@ sudo mkdir -p "$root/usr/libexec"
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -Os -static "$src/ut/desktop/binder.c" -o lmi-binder
 sudo install -m755 lmi-binder "$root/usr/libexec/lmi-binder"
 sudo chmod 755 "$root" "$root/home" "$root/home/phablet"
-printf 'phablet:147147\n' | sudo chroot "$root" /usr/sbin/chpasswd
-sudo chroot "$root" /usr/bin/getent passwd phablet
-for group in video input render; do
-    if sudo chroot "$root" getent group "$group"; then
-        sudo chroot "$root" usermod -aG "$group" phablet
-        if sudo chroot "$root" getent passwd lightdm; then sudo chroot "$root" usermod -aG "$group" lightdm; fi
-    fi
-done
-sudo chroot "$root" /usr/bin/bash -c 'test -x /sbin/init && test -x /usr/bin/lomiri && test -x /usr/bin/lxc-start'
+sudo python3 "$src/ut/desktop/configure-users.py" "$root" "$(openssl passwd -6 147147)"
+timeout 30 qemu-aarch64-static -L "$root" "$root/usr/bin/bash" --noprofile --norc -c 'echo D1_ARM64_EXEC_OK'
+test -x "$root/usr/bin/lomiri"
+test -x "$root/usr/bin/lxc-start"
 
 # Install the modules built with this exact device kernel.
 release=$(cat components/release.txt)
@@ -92,7 +87,7 @@ sudo systemd-analyze --root="$root" verify lmi-device-setup.service
 sudo mkdir -p "$root/var/log/journal"
 sudo touch "$root/.writable_image"
 sudo cp "$src/ut/desktop/README.zh-CN.md" "$root/etc/lmi-D1.txt"
-sudo chroot "$root" /usr/bin/dpkg-query -W lomiri lxc-android-config lightdm | tee "$out/reports/packages.txt"
+dpkg-query --admindir="$root/var/lib/dpkg" -W lomiri lxc-android-config lightdm | tee "$out/reports/packages.txt"
 sync
 sudo umount "$root"
 trap - EXIT
