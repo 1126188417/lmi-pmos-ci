@@ -1,0 +1,51 @@
+name: LMI D2 AppArmor Binder kernel
+on:
+  push:
+    branches: [build/lmi-ut-u23]
+    paths: ['ut/d2/cred.py', '.github/workflows/lmi-d2.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned LineageOS sources
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          for repo, sha in json.load(open('ut/u32/sources.json')).items():
+              if not re.fullmatch('[a-z0-9_-]+',repo) or not re.fullmatch('[0-9a-f]{40}',sha):
+                  raise ValueError(repo)
+              dest = pathlib.Path(os.environ['RUNNER_TEMP'])/'src'/repo
+              dest.mkdir(parents=True)
+              def git(*args):
+                  return subprocess.check_output(['git',*args],cwd=dest,text=True).strip()
+              git('init','-q')
+              git('fetch','-q','--depth=1','--no-tags','https://github.com/LineageOS/android_'+repo+'.git',sha)
+              git('checkout','-q','--detach','FETCH_HEAD')
+              if git('rev-parse','HEAD') != sha:
+                  raise ValueError(repo)
+          PY
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi device-tree-compiler python3
+      - name: Build kernel, DTBs and modules
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          (cd "$RUNNER_TEMP/src/kernel_xiaomi_sm8250" && python3 "$GITHUB_WORKSPACE/ut/d2/cred.py" && git diff --check && git diff -- security/apparmor/lsm.c)
+          bash ut/u32/kernel.sh "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src/kernel-report"
+          gzip -n -9 Image
+          sha256sum Image.gz *.dtb *.dtbo modules.tar release.txt resolved.config > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-d2-kernel
+          path: ${{ runner.temp }}/src/kernel-report
+          retention-days: 14
+          if-no-files-found: error
