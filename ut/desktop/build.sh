@@ -64,7 +64,10 @@ sudo chmod 755 "$root" "$root/home" "$root/home/phablet"
 printf 'phablet:147147\n' | sudo chroot "$root" /usr/sbin/chpasswd
 sudo chroot "$root" /usr/bin/getent passwd phablet
 for group in video input render; do
-    if sudo chroot "$root" getent group "$group"; then sudo chroot "$root" usermod -aG "$group" phablet; fi
+    if sudo chroot "$root" getent group "$group"; then
+        sudo chroot "$root" usermod -aG "$group" phablet
+        if sudo chroot "$root" getent passwd lightdm; then sudo chroot "$root" usermod -aG "$group" lightdm; fi
+    fi
 done
 sudo chroot "$root" /usr/bin/bash -c 'test -x /sbin/init && test -x /usr/bin/lomiri && test -x /usr/bin/lxc-start'
 
@@ -79,6 +82,7 @@ sudo systemctl --root="$root" set-default graphical.target
 sudo systemctl --root="$root" enable lightdm.service
 sudo systemctl --root="$root" enable lxc-android-config.service
 sudo systemctl --root="$root" enable lmi-device-setup.service
+sudo systemd-analyze --root="$root" verify lmi-device-setup.service
 sudo mkdir -p "$root/var/log/journal"
 sudo touch "$root/.writable_image"
 sudo cp "$src/ut/desktop/README.zh-CN.md" "$root/etc/lmi-D1.txt"
@@ -96,6 +100,9 @@ mkfs.ext4 -q -F -b 4096 -m 0 -O ^orphan_file,^metadata_csum_seed -L UT_USERDATA 
 e2fsck -fn userdata.raw
 debugfs -R 'stat /ubuntu.img' userdata.raw | tee "$out/reports/userdata-root.txt"
 img2simg userdata.raw "$out/install/userdata.img"
+simg2img "$out/install/userdata.img" userdata-check.raw
+cmp userdata.raw userdata-check.raw
+rm userdata-check.raw
 rm userdata.raw
 
 curl -fLsS --retry 2 https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-arm64 -o initrd
@@ -127,6 +134,9 @@ unzip -q b19.zip -d b19
 cp b19/boot-xiaomi-lmi.img "$out/recovery/boot.img"
 pigz -dc b19/rootfs-xiaomi-lmi.img.gz > b19.raw
 img2simg b19.raw "$out/recovery/userdata.img"
+simg2img "$out/recovery/userdata.img" recovery-check.raw
+cmp b19.raw recovery-check.raw
+rm recovery-check.raw b19.raw
 cp "$src/ut/desktop/Flash-LMI.ps1" "$out/install/"
 cp "$src/ut/desktop/Flash-LMI.ps1" "$out/recovery/Restore-B19.ps1"
 cp "$src/ut/desktop/README.zh-CN.md" "$out/install/README.zh-CN.md"
