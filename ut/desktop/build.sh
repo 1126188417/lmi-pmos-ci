@@ -107,7 +107,8 @@ debugfs -R 'stat /ubuntu.img' userdata.raw | tee "$out/reports/userdata-root.txt
 img2simg userdata.raw "$out/install/userdata.img"
 simg2img "$out/install/userdata.img" userdata-check.raw
 cmp userdata.raw userdata-check.raw
-rm userdata-check.raw userdata.raw userdata/ubuntu.img
+rm userdata-check.raw userdata.raw
+sudo rm -f userdata/ubuntu.img
 
 curl -fLsS --connect-timeout 30 --max-time 180 --retry 1 https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-arm64 -o initrd
 echo 'da1073d025e3ffca88b70463841509260e364771ce0733ed76a0b6eaf7eedc8e  initrd' | sha256sum -c -
