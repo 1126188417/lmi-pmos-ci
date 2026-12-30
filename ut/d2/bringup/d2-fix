@@ -1,0 +1,131 @@
+mkdir -p /run/systemd/system/basic.target.wants
+
+for service in usb-moded usb-moded-ssh usb-moded-udhcpd ubports-usb-moded-configurator; do
+ ln -s /dev/null "/run/systemd/system/$service.service"
+done
+mkdir -p /run/systemd/system/lxc-android-config.service.d
+cat >/run/systemd/system/lxc-android-config.service.d/50-lmi.conf <<'UNIT'
+[Service]
+ExecStartPre=/bin/sh /run/lmi-vendor
+UNIT
+cat >/run/lmi-vendor <<'VENDOR'
+set -eu
+root=/var/lib/lxc/android/rootfs
+mkdir -p "$root/data/lmi-d2"; test ! -L "$root/data/lmi-d2"
+mount -t tmpfs -o size=4m,mode=0755 tmpfs "$root/data/lmi-d2" || exit 1
+cp "$root/vendor/lib64/libbinder.so" "$root/data/lmi-d2/libbinder.so"
+chmod 0644 "$root/data/lmi-d2/libbinder.so"
+ls -l "$root"/system/bin/*servicemanager "$root"/vendor/bin/*servicemanager
+for f in "$root"/vendor/etc/init/*servicemanager*.rc; do
+ [ -f "$f" ] && grep -q '/vendor/bin/vndservicemanager' "$f" || continue
+
+ bin=/system/bin/servicemanager
+ [ ! -x "$root"/system/bin/vndservicemanager ] || bin=/system/bin/vndservicemanager
+ sed "s|/vendor/bin/vndservicemanager|$bin|" "$f" >/run/d2-vnd.rc
+ sed -i '1a\    setenv LD_PRELOAD /data/lmi-d2/libbinder.so' /run/d2-vnd.rc
+ chmod 0644 /run/d2-vnd.rc; mount --bind /run/d2-vnd.rc "$f" && echo "D2 vendor manager: $bin"
+done
+exit 0
+VENDOR
+
+
+mkdir -p /run/systemd/system/lightdm.service.d
+cat >/run/systemd/system/lightdm.service.d/50-lmi-x11.conf <<'UNIT'
+[Service]
+ExecStartPre=/bin/sh -ec 'test ! -L /tmp/.X11-unix && /usr/bin/install -d -o root -g root -m 1777 /tmp/.X11-unix'
+UNIT
+mkdir -p /run/systemd/system/multi-user.target.wants
+cat >/run/systemd/system/lmi-wlan.service <<'UNIT'
+[Unit]
+Description=Start LMI QCA6390 Wi-Fi interface
+After=lxc-android-config.service NetworkManager.service
+ConditionPathExists=/dev/wlan
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'sleep 10; if [ ! -e /sys/class/net/wlan0 ]; then echo ON >/dev/wlan; fi'
+TimeoutStartSec=50
+RemainAfterExit=yes
+UNIT
+ln -s ../lmi-wlan.service /run/systemd/system/multi-user.target.wants/lmi-wlan.service
+
+cat >/run/lmi-route.py <<'PY'
+import ipaddress
+import os
+import re
+import subprocess
+
+os.environ["LC_ALL"] = "C"
+
+def read(*args):
+    return subprocess.check_output(args, text=True, timeout=4)
+
+def repair(dev):
+    lease = read("nmcli", "-f", "IP4.ADDRESS,DHCP4.OPTION", "dev", "show", dev)
+    gateway = re.search(r"^DHCP4\.OPTION\[\d+\]:\s+routers\s+=\s+([\d.]+)", lease, re.M)
+    address = re.search(r"^IP4\.ADDRESS\[1\]:\s+([\d./]+)", lease, re.M)
+    if not address or not gateway:
+        return
+    interface = ipaddress.IPv4Interface(address[1])
+    router = ipaddress.IPv4Address(gateway[1])
+    if router not in interface.network or router == interface.ip or interface.network.prefixlen == 0:
+        return
+    routes = read("ip", "-4", "route", "show", "dev", dev).splitlines()
+    local_route = [str(interface.network), "scope", "link", "src", str(interface.ip)]
+    default_route = ["default", "via", str(router)]
+    if any(line.startswith("default ") for line in routes):
+        return
+    if not any(line.startswith(str(interface.network)+" ") for line in routes):
+        subprocess.run(["ip","-4","route","add",*local_route,"dev",dev,"proto","static","metric","645"],timeout=3,check=True)
+    subprocess.run(["ip","-4","route","add",*default_route,"dev",dev,"proto","static","metric","645"],timeout=3,check=True)
+    print("Restored DHCP routes on",dev,flush=True)
+for line in read("nmcli","-t","-f","DEVICE,TYPE,STATE","dev").splitlines():
+    match = re.fullmatch(r"(wl[a-z0-9]+):wifi:connected",line)
+    if match:
+        repair(match[1])
+PY
+cat >/run/systemd/system/lmi-route.service <<'UNIT'
+[Unit]
+Description=Restore missing LMI Wi-Fi DHCP routes
+After=NetworkManager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /run/lmi-route.py
+TimeoutStartSec=22
+UNIT
+cat >/run/systemd/system/lmi-route.timer <<'UNIT'
+[Timer]
+OnBootSec=16s
+OnUnitInactiveSec=8s
+AccuracySec=1s
+UNIT
+mkdir -p /run/systemd/system/timers.target.wants
+ln -s ../lmi-route.timer /run/systemd/system/timers.target.wants/lmi-route.timer
+
+cat >/run/systemd/system/lmi-clock.service <<'UNIT'
+[Unit]
+Description=Recheck Wi-Fi time after Android RTC reset
+After=NetworkManager.service lxc-android-config.service
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /run/lmi-clock.sh
+TimeoutStartSec=150
+UNIT
+cat >/run/lmi-clock.sh <<'CLOCK'
+for n in $(seq 1 55);do
+ if grep -Eq '^wl[^[:space:]]+[[:space:]]+00000000[[:space:]]' /proc/net/route; then
+  if [ "$(date +%s)" -lt 1767225600 ];then
+   systemctl try-restart systemd-timesyncd.service
+   sleep 6
+   if [ "$(date +%s)" -lt 1767225600 ];then
+    for file in /var/lib/systemd/timesync/clock /usr/lib/systemd/systemd;do
+     floor=$(stat -c %Y "$file" 2>/dev/null) || continue
+     if [ "$floor" -gt "$(date +%s)" ];then date -u -s "@$floor";fi
+    done
+   fi
+  fi
+  exit 0
+ fi
+ sleep 2
+done
+CLOCK
+ln -s ../lmi-clock.service /run/systemd/system/multi-user.target.wants/lmi-clock.service

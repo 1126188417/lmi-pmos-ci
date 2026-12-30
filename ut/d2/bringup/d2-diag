@@ -1,0 +1,89 @@
+cp /lmi.disk /run/lmi.disk
+cat >/run/systemd/system/lmi-d2.service <<'UNIT'
+[Unit]
+Description=LMI D2 display test
+DefaultDependencies=no
+After=local-fs.target
+Before=shutdown.target
+Conflicts=shutdown.target
+[Service]
+ExecStart=/bin/sh /run/lmi.sh
+UNIT
+ln -s ../lmi-d2.service /run/systemd/system/basic.target.wants/lmi-d2.service
+cat >/run/lmi.sh <<'SCRIPT'
+umask 077
+export LC_ALL=C
+(
+cat >/run/lmi-http.py <<'PY'
+import sys,socket,ssl,concurrent.futures
+def check(pair):
+ h,f=pair
+ try:
+  addr=socket.getaddrinfo(h,443,f,socket.SOCK_STREAM)[0][4]
+  with socket.socket(f) as s:
+   s.settimeout(5);s.connect(addr)
+   with ssl.create_default_context().wrap_socket(s,server_hostname=h) as t:
+    t.sendall(('HEAD / HTTP/1.1\r\nHost: '+h+'\r\nConnection: close\r\n\r\n').encode())
+    result=t.recv(120).split(b'\r\n')[0].decode('ascii','replace')
+ except Exception as e:result=str(e)[:160]
+ print(h,'IPv4' if f==2 else 'IPv6',result,flush=True)
+with concurrent.futures.ThreadPoolExecutor(8) as pool:
+ list(pool.map(check,[(h,f) for h in ('open-store.io','www.baidu.com','www.ubuntu.com','api.open-meteo.com') for f in (socket.AF_INET,socket.AF_INET6)]))
+PY
+chmod 644 /run/lmi-http.py
+web(){
+ echo ROOT
+ timeout -k 2 12 python3 /run/lmi-http.py
+ echo PHABLET
+ timeout -k 2 12 runuser -u phablet -- python3 /run/lmi-http.py
+}
+{
+echo D2V24
+checknet(){
+ for i in $(seq 1 37); do
+ dev=$(timeout 3 nmcli -t -f DEVICE,TYPE,STATE dev|awk -F: '$2=="wifi" && $3=="connected"{print $1;exit}')
+ if [ -n "$dev" ] && grep -Eq "^$dev[[:space:]]+00000000[[:space:]]" /proc/net/route;then break;fi
+ sleep 1
+ done
+ for z in $(seq 1 25);do [ "$(date +%s)" -gt 1767225600 ] && break; sleep 1;done
+ journalctl -b -u systemd-timesyncd -u lmi-clock --no-pager -o cat |tail -6
+ date -u
+ echo "WIFI $dev"
+ systemctl is-active lmi-route.timer
+ journalctl -b -u lmi-route.service --no-pager -o cat | tail -16
+ cat /proc/net/route
+ timeout 3 timedatectl show -p NTPSynchronized
+ timeout -k 2 13 runuser -u phablet -- python3 /run/lmi-http.py
+}
+sleep 19
+checknet
+if [ -n "$dev" ];then
+ echo RECONNECT
+ timeout 6 nmcli radio wifi off
+ sleep 3
+ cat /proc/net/route
+ timeout 6 nmcli radio wifi on
+ sleep 5
+ checknet
+fi
+echo END
+} >/run/d2.txt 2>&1
+touch /run/lmi.done
+) &
+for n in $(seq 1 145); do [ ! -e /run/lmi.done ] || break; sleep 1; done
+head -c 1048576 /run/d2.txt | dd of=/run/lmi.disk bs=512 seek=97 conv=notrunc
+cd /sys/kernel/config/usb_gadget || exit 1
+for g in */UDC; do [ -f "$g" ] && echo '' >"$g"; done
+mkdir d2 && cd d2 || exit 1
+echo 0x1d6b >idVendor
+echo 0x0105 >idProduct
+mkdir strings/0x409 configs/c.1 functions/mass_storage.0
+echo LMIUTD2LOGS >strings/0x409/serialnumber
+echo Linux >strings/0x409/manufacturer
+echo D2 >strings/0x409/product
+echo 1 >functions/mass_storage.0/lun.0/ro
+echo /run/lmi.disk >functions/mass_storage.0/lun.0/file
+ln -s "$PWD/functions/mass_storage.0" configs/c.1/mass_storage.0
+for u in /sys/class/udc/*; do echo "${u##*/}" >UDC && break; done
+exit 0
+SCRIPT
